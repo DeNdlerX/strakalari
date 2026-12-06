@@ -1,7 +1,15 @@
-# Shared lints for the whole workspace (PLAN.md §3.1).
+# Shared lints for the workspace.
 include: package:lints/recommended.yaml
 
 analyzer:
+  exclude:
+    - build/**
+    - dist/**
+    - output/**
+    - msix-layout/**
+    - .venv/**
+    - .venv-build/**
+    - tools/parity/capture_screens.dart
   language:
     strict-casts: true
     strict-inference: true

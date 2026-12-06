@@ -1,20 +1,12 @@
-// The Strakalari app object: clients, excuse sending, Strava ordering.
+// Core Strakaláři automation engine: clients, excuse sending, and Strava ordering.
 //
-// Port of strakalari/core/automation.py. This is the safety-critical send
-// path: one history coverage check, with the lock held across check,
-// submit and write. Navigation clicks are `once` and never retried. An
-// unconfirmed submit blocks re-sends until the Komens outbox shows, and
-// auto mode never sends when the outbox can't be read (see refresh.dart).
+// Safety invariants: one history coverage check with HistoryLock held across
+// check, submit, and write; navigation clicks are non-retried; unconfirmed
+// submits block re-sends until Komens outbox settles them; auto mode never
+// sends when the outbox cannot be read.
 //
-// Conventions: `clock.now()` for all "now"s (never `DateTime.now()`),
-// `CancelledError` where Python raises `InterruptedError`, `StateError`
-// where Python raises `RuntimeError`.
-//
-// Phase-3 wiring: lunch deadlines and the school calendar live in
-// `planning/school_presets.dart` and `lunches/lunch_cutoff.dart` —
-// like automation.py's lazy imports of those modules. The hooks default
-// to those canonical functions; tests assign fakes (the Dart mirror of
-// monkeypatching the module functions).
+// Conventions: `clock.now()` for all timestamps (never `DateTime.now()`),
+// `CancelledError` for user/task cancellation, `StateError` for invalid state.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -419,6 +411,10 @@ class Strakalari implements RefreshApp {
   bool lastOutboxSyncOk = false;
   @override
   int lastExcuseFailures = 0;
+
+  /// True when [excusePending] tripped its circuit breaker after consecutive
+  /// failed/unconfirmed sends and paused automation to prevent duplicate spam.
+  bool lastExcuseCircuitTripped = false;
 
   /// Days that really changed on the web in the last order run.
   @override
@@ -1793,14 +1789,22 @@ class Strakalari implements RefreshApp {
   ///
   /// `confirm` mode never sends from here — excuses are confirmed one
   /// by one in the UI.
+  /// Auto-excuse circuit breaker thresholds: pause automation if Bakaláři
+  /// repeatedly fails to confirm or rejects submits in a row.
+  static const int maxConsecutiveUnconfirmed = 2;
+  static const int maxConsecutiveFailures = 3;
+
   @override
   Future<int> excusePending() async {
     lastExcuseFailures = 0;
+    lastExcuseCircuitTripped = false;
     if (excuseMode == 'confirm') {
       writeLog('Excuse mode is \'confirm\' — automatic sending skipped.');
       return 0;
     }
     var sent = 0;
+    var consecutiveUnconfirmed = 0;
+    var consecutiveFailures = 0;
     final pending = pendingExcuses();
     for (final excuse in pending) {
       if (_isCancelled()) {
@@ -1812,8 +1816,29 @@ class Strakalari implements RefreshApp {
           source: 'auto');
       if (outcome == 'sent') {
         sent += 1;
-      } else if (outcome == 'failed' || outcome == 'unconfirmed') {
+        consecutiveUnconfirmed = 0;
+        consecutiveFailures = 0;
+      } else if (outcome == 'unconfirmed') {
         lastExcuseFailures += 1;
+        consecutiveUnconfirmed += 1;
+        consecutiveFailures += 1;
+      } else if (outcome == 'failed') {
+        lastExcuseFailures += 1;
+        consecutiveFailures += 1;
+      }
+      if (consecutiveUnconfirmed >= maxConsecutiveUnconfirmed ||
+          consecutiveFailures >= maxConsecutiveFailures) {
+        lastExcuseCircuitTripped = true;
+        writeLog(
+            'Auto-excuse circuit breaker tripped ($consecutiveUnconfirmed unconfirmed, '
+            '$consecutiveFailures failed in a row) — pausing automation.');
+        try {
+          configManager.set('automation_paused', true);
+          configManager.save();
+        } on Object catch (e) {
+          writeLog('Warning: could not persist automation_paused after circuit break: $e');
+        }
+        break;
       }
     }
     return sent;

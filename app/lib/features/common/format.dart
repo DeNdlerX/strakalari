@@ -2,15 +2,10 @@ import 'package:strakalari_core/strakalari_core.dart' as core;
 
 import '../../l10n/strings.dart';
 
-/// Pure formatting/parsing helpers ported from
-/// `strakalari/flet_ui/components.py` (day names, Czech dates, plural
-/// lessons) and `strakalari/core/models.py` (`parse_cz_date`,
-/// `canonical_day_key`), plus `core/helpers.py` (`short_time`,
-/// `teacher_surname`) and `core/wakeup.py` (`clamp_wakeup_minutes`).
-///
-/// Rules from PLAN §3.5 are honored throughout: dates are parsed by hand
-/// (never with a locale), weekday is Monday-based, and no Czech text is
-/// hardcoded in logic.
+/// Pure formatting and parsing helpers (day names, Czech dates, plural
+/// lessons, clock ranges). Dates are parsed explicitly without OS locale
+/// assumptions, weekdays are Monday-based, and no UI language is hardcoded
+/// in logic.
 
 const List<String> _czechDays = [
   'Pondělí',

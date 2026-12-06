@@ -413,7 +413,7 @@ class AbsencesView extends StatelessWidget {
               w.Badge(text: badgeText, tok: t, kind: badgeKind),
             ],
           ),
-          plannerBudgetBar(t, budget),
+          plannerBudgetBar(t, budget, severity: badgeKind),
           Text(
             Strings.format('budget_final', {
               'p': budget.projectedPct.toStringAsFixed(1),

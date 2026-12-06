@@ -102,7 +102,7 @@ app/                                 # Flutter UI & platform implementations (pa
   android/ windows/ macos/ linux/    # platform runners (+ Android Java classes under io/github/dendlerx/strakalari/android/)
   test/                              # widget & platform unit tests
 tools/                               # demo_data.py, bakalari_demo_server.py, make_msix.py, store_submit.py, render_icon.py, parity/capture_screens.dart
-docs/                                # BAKALARI_API.md, STRAVA_API.md, SCHOOL_PRESETS.md, STORE.md, flutter-migration/
+docs/                                # BAKALARI_API.md, STRAVA_API.md, SCHOOL_PRESETS.md, STORE.md, IOS_SIDELOADING.md
 config.example.json                  # canonical config-key reference (keep in sync with config.dart!)
 installer.iss                        # Inno Setup script (Windows installer)
 ```

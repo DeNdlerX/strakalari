@@ -111,11 +111,52 @@ final RegExp _tagStrip = RegExp(
 );
 
 /// Extracts (cleanText, {date: mealId}) from a Gemini reply.
+///
+/// Accepts both structured JSON (`{"picks": [{"day": ..., "meal_id": ..., "reason": ...}]}`
+/// or flat `{"DD.MM.YYYY": "meal_id"}`) and legacy fenced ```json blocks.
 (String, Map<String, String>) parseRecommendationResponse(String text) {
   var recommended = <String, String>{};
   // Strip elements that must never come from a model reply (scripts,
   // frames, embeds, images, forms) before the text is rendered.
   final stripped = text.replaceAll(_tagStrip, '');
+  final trimmed = stripped.trim();
+
+  // Structured JSON output (from responseMimeType: application/json).
+  if (trimmed.startsWith('{')) {
+    try {
+      final parsed = json.decode(trimmed);
+      if (parsed is Map) {
+        final picks = parsed['picks'];
+        if (picks is List) {
+          final notes = <String>[];
+          for (final item in picks) {
+            if (item is! Map) continue;
+            final day = '${item['day'] ?? ''}'.trim();
+            final mealId = '${item['meal_id'] ?? item['mealId'] ?? ''}'.trim();
+            final reason = '${item['reason'] ?? ''}'.trim();
+            if (day.isNotEmpty && mealId.isNotEmpty) {
+              recommended[day] = mealId;
+              if (reason.isNotEmpty) notes.add('• $day: $reason');
+            }
+          }
+          if (recommended.isNotEmpty) {
+            return (notes.join('\n'), recommended);
+          }
+        } else {
+          final flat = <String, String>{};
+          for (final e in parsed.entries) {
+            if (e.value is String) flat['${e.key}'] = e.value as String;
+          }
+          if (flat.isNotEmpty) {
+            return ('', flat);
+          }
+        }
+      }
+    } catch (_) {
+      // Fall through to fenced-JSON extraction below.
+    }
+  }
+
   final first = RegExp(r'```json\s*(\{.*?\})\s*```', dotAll: true)
       .firstMatch(stripped);
   if (first != null) {
@@ -131,8 +172,7 @@ final RegExp _tagStrip = RegExp(
     }
   }
   if (recommended.isEmpty) {
-    // Greedy-match fallback: a reply with several ```json blocks defeats
-    // the first-match above — try every block until one parses.
+    // Fallback for replies with multiple ```json blocks.
     for (final block in RegExp(r'```json\s*(.*?)\s*```', dotAll: true)
         .allMatches(stripped)) {
       try {
@@ -209,7 +249,9 @@ Map<String, String> validateRecommendation(
       final nameL = '${meal.value}'.toLowerCase();
       if (prefLower.contains('bílkovin') ||
           prefLower.contains('protein') ||
-          prefLower.contains('maso')) {
+          prefLower.contains('maso') ||
+          prefLower.contains('meat') ||
+          prefLower.contains('chicken')) {
         if (nameL.contains('krůtí') ||
             nameL.contains('kuřec') ||
             nameL.contains('kuře')) {
@@ -235,7 +277,10 @@ Map<String, String> validateRecommendation(
           score += 20;
         }
       }
-      if (prefLower.contains('bez vepř') || prefLower.contains('ne vepř')) {
+      if (prefLower.contains('bez vepř') ||
+          prefLower.contains('ne vepř') ||
+          prefLower.contains('no pork') ||
+          prefLower.contains('without pork')) {
         if (nameL.contains('vepř') ||
             nameL.contains('sekaná') ||
             nameL.contains('výpeč') ||
@@ -244,9 +289,24 @@ Map<String, String> validateRecommendation(
           score -= 50;
         }
       }
+      if (prefLower.contains('no fish') ||
+          prefLower.contains('bez ryb') ||
+          prefLower.contains('ne ryb')) {
+        if (nameL.contains('ryb') ||
+            nameL.contains('filé') ||
+            nameL.contains('losos') ||
+            nameL.contains('tuňák') ||
+            nameL.contains('tresk')) {
+          score -= 50;
+        }
+      }
       if (prefLower.contains('lehk') ||
+          prefLower.contains('light') ||
           prefLower.contains('salát') ||
+          prefLower.contains('salad') ||
           prefLower.contains('vegetarián') ||
+          prefLower.contains('vegetarian') ||
+          prefLower.contains('veggie') ||
           prefLower.contains('zelenin')) {
         if (nameL.contains('salát') ||
             nameL.contains('zelenin') ||
@@ -258,6 +318,11 @@ Map<String, String> validateRecommendation(
             nameL.contains('tatar') ||
             nameL.contains('majonez')) {
           score -= 20;
+        }
+      }
+      if (prefLower.contains('no fried') || prefLower.contains('bez smažen')) {
+        if (nameL.contains('smažen') || nameL.contains('řízek')) {
+          score -= 40;
         }
       }
       if (score > bestScore) {
@@ -327,7 +392,28 @@ Future<(String, Map<String, String>)> recommendLunches(
           {'text': prompt}
         ]
       }
-    ]
+    ],
+    'generationConfig': {
+      'responseMimeType': 'application/json',
+      'responseSchema': {
+        'type': 'OBJECT',
+        'properties': {
+          'picks': {
+            'type': 'ARRAY',
+            'items': {
+              'type': 'OBJECT',
+              'properties': {
+                'day': {'type': 'STRING'},
+                'meal_id': {'type': 'STRING'},
+                'reason': {'type': 'STRING'},
+              },
+              'required': ['day', 'meal_id'],
+            },
+          },
+        },
+        'required': ['picks'],
+      },
+    },
   }));
   Object? lastErr;
   for (var attempt = 0; attempt <= retries; attempt++) {

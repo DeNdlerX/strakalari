@@ -1,13 +1,13 @@
 # <img src="assets/logo-128.png" width="72" alt="" align="center"> Strakaláři
 
-**Excuses in Bakaláři and lunches on Strava — handled for you.**
-A free app for students on Windows, macOS, Linux and Android. No coding: download it and run it.
+**Excuses in Bakaláři and lunches on Strava, managed in one place.**
+A free desktop and Android app for students on Windows, macOS, Linux, and Android. Download, sign in, and go.
 
 **[⬇️ Download the latest version](https://github.com/DeNdlerX/strakalari/releases)** · [Microsoft Store](https://apps.microsoft.com/detail/9njc9ldmkc3k) · [Česká verze](README.md)
 
 <img src="docs/images/today-en.png" alt="The Today screen with pending excuses">
 
-> ⚠️ **Read before use.** Strakaláři is an independent student project, not affiliated with Bakaláři or Strava. It acts **under your own account**: the excuses and orders it sends are yours, and a sent excuse cannot be taken back. Use it only with your own account and only as your school's rules allow. No warranty — see [License & Disclaimer](#license--disclaimer).
+> ⚠️ **Read before use.** Strakaláři is an independent student project, not affiliated with Bakaláři or Strava. It acts **under your own account**: excuses and orders are sent in your name, and a sent excuse cannot be undone. Use it only with your own account and in line with your school's rules. Provided without warranty — see [License & Disclaimer](#license--disclaimer).
 
 ---
 
@@ -27,18 +27,16 @@ A free app for students on Windows, macOS, Linux and Android. No coding: downloa
 
 > **Windows says "Windows protected your PC"?** The app has no paid code-signing certificate. Click *More info → Run anyway*, but only for a file you downloaded from the Releases page above. To double-check the download, compare it against `SHA256SUMS.txt` on the release.
 
-> **On Windows, also from the Microsoft Store.** Strakaláři is in the **[Microsoft Store](https://apps.microsoft.com/detail/9njc9ldmkc3k)** too. The Store version is signed by Microsoft, so the warning above doesn't appear, and it updates itself. Only stable versions go to the Store, no betas.
-> Switching from the installer? On first launch the Store version takes over your settings, passwords and history. Then **uninstall** the old install, otherwise automation runs twice (duplicate excuses and orders).
+> **On Windows, also available on the Microsoft Store.** The **[Microsoft Store](https://apps.microsoft.com/detail/9njc9ldmkc3k)** build is signed by Microsoft (no SmartScreen warning) and updates automatically. Only stable releases go to the Store.
+> Switching from the installer? On first launch the Store version imports your settings, passwords, and history, and pauses automation on the classic install. Uninstall the old copy afterwards to keep things clean.
 
 > **On a phone** the app refreshes, excuses and orders in the background too (a notification then stays in the shade with an overview — the next lesson, today's lunch, how many excuses wait to be sent and the wake-up alarm when it's on; choose what it shows, or switch background running off, under *Settings → Background*). After the phone restarts or the app updates, scheduled refreshing turns itself back on — no need to open the app. The phone and the computer don't share settings, so sign in on each. Keep automatic excusing and ordering switched on on one device only.
 
 ## Updating
 
-When a new version comes out, the app tells you. Download the new installer from [Releases](https://github.com/DeNdlerX/strakalari/releases) and run it over your current install (on a phone, install the new `.apk` over the app). **Your settings, passwords and history are kept.** There is no need to uninstall first.
+When a new version comes out, the app notifies you. Download the new installer from [Releases](https://github.com/DeNdlerX/strakalari/releases) and install it over your existing copy (or install the new `.apk` on Android). **Your settings, passwords, and history carry over automatically.**
 
-> **Upgrading to the new version:** install it over your previous version just like any regular update. **Settings, passwords and history carry over automatically, with no extra steps.**
-
-The Microsoft Store version is updated by the Store itself; the app doesn't announce new versions there.
+The Microsoft Store version updates itself through the Store.
 
 Want test versions before everyone else? Switch the update channel to **Beta** in *Settings → Diagnostics* (Releases version only).
 

@@ -1,18 +1,8 @@
-// Shared application state + the root Riverpod provider.
+// Shared application state and root Riverpod provider.
 //
-// Port of strakalari/flet_ui/state.py (`AppState`). The per-area logic
-// from the `state_*.py` mixins lives in this folder as extensions on
-// [AppState] plus one thin [Notifier] facade each (activity, excuses,
-// lunches, marks, planner, tutorial); widgets and facades share the
-// single [AppState] instance owned by [appStateProvider].
-//
-// Flet page bits (`page.update()`, `run_task`, overlays/snackbars) are
-// dropped — noted with `// Flet:` comments at each site. Background
-// threads become Dart `Future`s in phase 6/7; the phase-5 stubs record
-// intent (flags + log lines) and return the same booleans.
-//
-// All timestamps use package:clock (`clock.now()`), never `DateTime.now()`
-// directly, so tests can run inside `withClock()`.
+// Per-area logic is split into part files (activity, excuses, lunches, marks,
+// planner, tutorial). All timestamps use package:clock (`clock.now()`), never
+// `DateTime.now()` directly, so tests can run inside `withClock()`.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -671,6 +661,7 @@ class AppState {
     lunchReasons = {};
     lunchPrefs = '';
     blacklistEditError = '';
+    _blacklistCache = null;
     pickedTemplates.clear();
     lunchesSidebarOpen = true;
     lunchToolsOpen = false;
@@ -1093,6 +1084,10 @@ class AppState {
   Map<String, String> lunchReasons = {};
   String lunchPrefs = '';
   String blacklistEditError = '';
+  String? _blacklistCachePath;
+  DateTime? _blacklistCacheModified;
+  int? _blacklistCacheSize;
+  List<String>? _blacklistCache;
 
   // -- per-render UI memory (in-memory only) --------------------------------
   final Map<String, int> pickedTemplates = {};

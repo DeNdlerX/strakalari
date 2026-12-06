@@ -1,8 +1,4 @@
-// Pure-Dart core of Strakalari (must never import Flutter).
-//
-// Behavior parity with `strakalari/core` (Python). Modules are ported one by
-// one; each port adds its export here and a `*_test.dart` counterpart under
-// `test/`.
+// Pure-Dart core library for Strakaláři (must never import Flutter).
 export 'src/platform/build_number.dart';
 export 'src/platform/packaging.dart';
 export 'src/platform/keystore.dart';
@@ -41,6 +37,7 @@ export 'src/lunches/lunch_cutoff.dart';
 export 'src/lunches/lunch_auto.dart';
 export 'src/lunches/allergens.dart';
 export 'src/lunches/gemini.dart';
+export 'src/lunches/ai_provider.dart';
 export 'src/news.dart';
 export 'src/update.dart';
 // status_notification.mealText is hidden: it formats a meal *name* for one

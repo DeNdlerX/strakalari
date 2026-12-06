@@ -1,7 +1,5 @@
 // Dynamic network-aware refresh schedule, tier selection, data-usage estimator,
-// and one-time F6 schedule-defaults startup upgrade.
-//
-// See `docs/qa-roadmap/design-F6.md` §3.3 and §7.
+// and one-time startup upgrade for older schedule defaults.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;

@@ -1,5 +1,5 @@
 name: strakalari_core
-description: Pure-Dart core of Strakalari (no Flutter import).
+description: Pure-Dart core library for Strakaláři (no Flutter dependency).
 version: 0.1.0
 
 environment:
@@ -7,8 +7,6 @@ environment:
 resolution: workspace
 
 dependencies:
-  # Phase 1+ dependencies from PLAN §3.3 (http, cookie_jar, html, clock, ...).
-  # http + cookie_jar arrive with the client ports (phase 2).
   clock: ^1.1.0
   crypto: ^3.0.0
   html_unescape: ^2.0.0

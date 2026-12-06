@@ -1,18 +1,8 @@
-// Structured error reports with secrets redacted.
+// Structured error reports with credentials and personal details redacted.
 //
-// Port of strakalari/core/error_report.py. When a background operation
-// (refresh, excuse submit, lunch order, view render) fails, the UI shows
-// a popup with a "copy log" button. The copied text must let us identify
-// the bug without leaking credentials — that is what this module builds:
-//
-// * the exception type + message + full stack trace,
-// * environment context (app version, build kind, OS, Dart),
-// * the tail of the in-memory log (what the app was doing),
-// * which config values are filled in (key names + set/empty only —
-//   values never leave the machine).
-//
-// Phase 2 landed the foundation the HTTP session needs ([UserError],
-// [timeoutUserMessage]); phase 4 ports the redaction and report builders.
+// Builds diagnostic reports containing the exception + stack trace,
+// environment metadata, recent in-memory log lines, and config key presence
+// (set/empty only — raw values never leave the device).
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

@@ -1,8 +1,6 @@
 // Multiple school accounts: registry, shared/per-account split, one-time
-// lossless migration from pre-F4 single-account layouts, and crash-safe
+// lossless migration from legacy single-account layouts, and crash-safe
 // account lifecycle (create, rename, switch, primary, delete).
-//
-// See `docs/qa-roadmap/design-F4.md` for the binding specification.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

@@ -1,9 +1,4 @@
-// go_router table: 8 main routes + wizard + more.
-//
-// Port of the route vocabulary in strakalari/flet_ui/app.py (`ROUTES`,
-// `NARROW_TABS`, `MORE_ROUTES`, `_BUILDERS`). Phase-6 screens register
-// their builders here by replacing [PlaceholderScreen]; the route names
-// and paths never change.
+// Application router: shell routes, sub-routes, More page, and setup wizard.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,7 +16,6 @@ import '../features/settings/settings_live.dart';
 import '../features/timetable/timetable_live.dart';
 import '../features/today/today_live.dart';
 import '../features/wizard/wizard_live.dart';
-import '../l10n/strings.dart';
 import '../shell/scaffold.dart';
 import '../widgets/account_switcher.dart';
 
@@ -36,7 +30,7 @@ const List<String> shellRoutes = [
   'settings',
 ];
 
-/// Narrow (phone portrait) bottom-bar tabs. Port of `NARROW_TABS`.
+/// Narrow (phone portrait) bottom-bar tabs.
 const List<String> narrowTabs = [
   'today',
   'timetable',
@@ -45,8 +39,7 @@ const List<String> narrowTabs = [
   'more',
 ];
 
-/// Narrow-layout screens that live on the More page. Port of
-/// `MORE_ROUTES`.
+/// Narrow-layout screens accessed from the More page.
 const List<String> moreRoutes = [
   'absences',
   'activity',
@@ -77,100 +70,59 @@ String routeForLocation(String location) {
   return 'today';
 }
 
-/// Phase-6 placeholder: every screen renders its title card until its
-/// real view lands (one commit per screen). Not a stub to keep — each
-/// phase-6 commit replaces one branch below with the real view.
-class PlaceholderScreen extends StatelessWidget {
-  final String route;
-  const PlaceholderScreen({super.key, required this.route});
-
-  @override
-  Widget build(BuildContext context) {
-    final titles = {
-      'today': Strings.get('nav_today'),
-      'timetable': Strings.get('nav_timetable'),
-      'absences': Strings.get('nav_absences'),
-      'absences/plan': Strings.get('planner_title'),
-      'absences/limits': Strings.get('sec_limits'),
-      'marks': Strings.get('nav_marks'),
-      'lunches': Strings.get('nav_lunches'),
-      'activity': Strings.get('nav_activity'),
-      'settings': Strings.get('nav_settings'),
-      'more': Strings.get('nav_more'),
-      'wizard': Strings.get('app_title'),
-    };
-    return Center(
-      child: Text(
-        titles[route] ?? route,
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-    );
-  }
-}
-
 GoRoute _route(String name) => GoRoute(
       path: '/$name',
       name: name,
-      builder: (context, state) => ShellBackScope(
-        route: name,
-        child: Consumer(
-        builder: (context, ref, _) {
-          final appState = ref.watch(appStateProvider);
-          final size = MediaQuery.sizeOf(context);
-          final narrow =
-              (size.width > 0 && size.width < 720) || (size.height > 0 && size.height < 520);
-          final tokens = appState.appTokens;
-          switch (name) {
-            case 'today':
-              return LiveTodayView(tokens: tokens, narrow: narrow);
-            case 'timetable':
-              return LiveTimetableView(tokens: tokens, narrow: narrow);
-            case 'absences':
-              return LiveAbsencesView(tokens: tokens, narrow: narrow);
-            case 'marks':
-              return LiveMarksView(tokens: tokens, narrow: narrow);
-            case 'lunches':
-              return LiveLunchesView(narrow: narrow);
-            case 'activity':
-              return LiveActivityView(narrow: narrow);
-            case 'settings':
-              return LiveSettingsView(narrow: narrow);
-            case 'more':
-              final multi = appState.isMultiAccount;
-              final activeId = appState.activeAccountId;
-              final summary = (multi && activeId != null)
-                  ? appState.accountSummary(activeId)
-                  : ('', '');
-              return MorePage(
-                tokens: tokens,
-                isAndroid: mobilePlatform() == 'android',
-                activeAccountLabel:
-                    multi ? appState.activeAccountDisplayLabel : null,
-                activeAccountSubtitle: multi
-                    ? formatAccountSubtitle(summary.$1, summary.$2)
-                    : null,
-                onSwitchAccount: multi
-                    ? () => showAccountSwitcher(
-                          context,
-                          appState: appState,
-                          tok: appState.tok,
-                          narrow: narrow,
-                          onManageAccounts: () =>
-                              context.go(routeLocation('settings')),
-                        )
-                    : null,
-                onOpen: (r) => openMoreRoute(
-                  appState,
-                  r,
-                  (target) => context.go(routeLocation(target)),
-                ),
-              );
-            default:
-              return PlaceholderScreen(route: name);
-          }
-        },
-        ),
-      ),
+      builder: (context, state) {
+        final size = MediaQuery.sizeOf(context);
+        final narrow = (size.width > 0 && size.width < 720) ||
+            (size.height > 0 && size.height < 520);
+        final Widget body = switch (name) {
+          'today' => LiveTodayView(narrow: narrow),
+          'timetable' => LiveTimetableView(narrow: narrow),
+          'absences' => LiveAbsencesView(narrow: narrow),
+          'marks' => LiveMarksView(narrow: narrow),
+          'lunches' => LiveLunchesView(narrow: narrow),
+          'activity' => LiveActivityView(narrow: narrow),
+          'settings' => LiveSettingsView(narrow: narrow),
+          'more' => Consumer(
+              builder: (context, ref, _) {
+                final appState = ref.watch(appStateProvider);
+                final multi = appState.isMultiAccount;
+                final activeId = appState.activeAccountId;
+                final summary = (multi && activeId != null)
+                    ? appState.accountSummary(activeId)
+                    : ('', '');
+                return MorePage(
+                  tokens: appState.appTokens,
+                  isAndroid: mobilePlatform() == 'android',
+                  activeAccountLabel:
+                      multi ? appState.activeAccountDisplayLabel : null,
+                  activeAccountSubtitle: multi
+                      ? formatAccountSubtitle(summary.$1, summary.$2)
+                      : null,
+                  onSwitchAccount: multi
+                      ? () => showAccountSwitcher(
+                            context,
+                            appState: appState,
+                            tok: appState.tok,
+                            narrow: narrow,
+                            onManageAccounts: () =>
+                                context.go(routeLocation('settings')),
+                          )
+                      : null,
+                  onOpen: (r) => openMoreRoute(
+                    appState,
+                    r,
+                    (target) => context.go(routeLocation(target)),
+                  ),
+                );
+              },
+            ),
+          _ => LiveTodayView(narrow: narrow),
+        };
+        return ShellBackScope(route: name, child: body);
+      },
     );
 
 /// The app router. The Shell wraps every route (persistent scaffold);

@@ -285,8 +285,8 @@ Widget swatch(Widget box, String label) => Row(
             Container(width: 3, height: 14, color: t.green),
             Strings.get('status_excused')),
         swatch(
-            box(tintColor(t.accent, 0.22),
-                Border.all(color: t.accent)),
+            box(tintColor(t.purple, 0.22),
+                Border.all(color: t.purple)),
             Strings.get('legend_change')),
         swatch(
             Text('Aa',
@@ -594,7 +594,7 @@ return Container(
     Color? fill;
     switch (look.fill) {
       case 'accent':
-        fill = tintColor(t.accent, 0.22);
+        fill = tintColor(t.purple, 0.18);
       case 'bar':
         fill = tintColor(_barColor(look.bar), 0.12);
       case 'card':
@@ -672,7 +672,7 @@ return Container(
       color = t.faint;
     } else if (look.changed.contains('subject') ||
         look.changed.contains('added')) {
-      color = t.accent;
+      color = t.purple;
     } else {
       color = t.text;
     }
@@ -702,7 +702,7 @@ return Container(
               text: room,
               style: TextStyle(
                   color: look.changed.contains('room')
-                      ? t.accent
+                      ? t.purple
                       : t.muted,
                   fontWeight: FontWeight.w600)),
         if (room.isNotEmpty && surname.isNotEmpty)
@@ -714,7 +714,7 @@ return Container(
               text: surname,
               style: TextStyle(
                   color: look.changed.contains('teacher')
-                      ? t.accent
+                      ? t.purple
                       : t.faint)),
       ]),
       maxLines: 1,
@@ -967,7 +967,7 @@ final today = DateTime(now.year, now.month, now.day);
     final t = tokens;
     switch (look.fill) {
       case 'accent':
-        return tintColor(t.accent, 0.22);
+        return tintColor(t.purple, 0.18);
       case 'bar':
         return bar == null ? null : tintColor(bar, 0.12);
       case 'none':

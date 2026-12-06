@@ -734,7 +734,7 @@ void main() {
           contains('evenly'));
     });
 
-    test('F3 lunches tour mentions automatic lunch cancelling and Settings -> Rules in cs and en (R5 S2)', () {
+    test('lunches tour mentions automatic lunch cancelling and Settings -> Automation in cs and en', () {
       final prev = Strings.lang;
       addTearDown(() => Strings.lang = prev);
       final sendStep =
@@ -743,15 +743,15 @@ void main() {
       Strings.lang = 'cs';
       final csBody = Strings.get('tut_${sendStep.key}_body');
       expect(csBody, contains('Obědy ve volné dny'));
-      expect(csBody, contains('Nastavení → Pravidla'));
+      expect(csBody, contains('Nastavení → Automatizace'));
 
       Strings.lang = 'en';
       final enBody = Strings.get('tut_${sendStep.key}_body');
       expect(enBody, contains('Lunches on free days'));
-      expect(enBody, contains('Settings → Rules'));
+      expect(enBody, contains('Settings → Automation'));
     });
 
-    test('F6 settings and activity intro tours mention check frequency, data estimate, and quick checks in cs and en',
+    test('settings and activity intro tours mention check frequency, data estimate, and quick checks in cs and en',
         () {
       final prev = Strings.lang;
       addTearDown(() => Strings.lang = prev);
@@ -760,7 +760,7 @@ void main() {
       for (final key in ['tut_settings_intro_body', 'tut_settings_intro_body_narrow']) {
         final body = Strings.get(key);
         expect(body, contains('odhad dat'), reason: key);
-        expect(body, contains('Pravidla'), reason: key);
+        expect(body, contains('Automatizace'), reason: key);
       }
       expect(Strings.get('tut_activity_intro_body'), contains('rychlé kontroly'));
 
@@ -768,7 +768,7 @@ void main() {
       for (final key in ['tut_settings_intro_body', 'tut_settings_intro_body_narrow']) {
         final body = Strings.get(key);
         expect(body, contains('data estimate'), reason: key);
-        expect(body, contains('Rules'), reason: key);
+        expect(body, contains('Automation'), reason: key);
       }
       expect(Strings.get('tut_activity_intro_body'), contains('quick checks'));
     });

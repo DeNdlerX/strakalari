@@ -139,7 +139,7 @@ class _MorningBriefCardState extends State<MorningBriefCard> {
             if (enabled) ...[
               if (phone != null && !phone.notificationsEnabled) ...[
                 Text(Strings.get('brief_notif_off'),
-                    style: TextStyle(fontSize: tok.fsSmall, color: Colors.amber)),
+                    style: TextStyle(fontSize: tok.fsSmall, color: tok.yellow)),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   FilledButton.icon(
                     icon: const Icon(Icons.notifications_active),

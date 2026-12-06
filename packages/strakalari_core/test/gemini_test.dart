@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'package:test/test.dart';
 
 import 'package:strakalari_core/src/i18n.dart';
+import 'package:strakalari_core/src/lunches/ai_provider.dart';
 import 'package:strakalari_core/src/lunches/gemini.dart';
 import 'package:strakalari_core/src/lunches/lunch_auto.dart';
 
@@ -252,6 +253,73 @@ void main() {
       );
       expect(orders['01.09.2026'], 'id1');
       expect(html, isNotEmpty);
+    });
+
+    test('local fallback honors English preferences (no pork, light)', () {
+      const menu = {
+        '01.09.2026': {
+          'id1': 'Vepřový guláš s knedlíkem',
+          'id2': 'Zeleninový salát s kuřecím masem',
+        },
+        '02.09.2026': {
+          'id3': 'Smažený řízek s hranolky',
+          'id4': 'Brokolicový krém, dušená zelenina',
+        },
+      };
+      final (_, orders) = localFallbackRecommendation(
+        menu,
+        'no pork, prefer light meals',
+        language: 'en',
+      );
+      expect(orders['01.09.2026'], 'id2');
+      expect(orders['02.09.2026'], 'id4');
+    });
+
+    test('recommend requests structured JSON schema and parses picks cleanly',
+        () async {
+      final structured = jsonEncode({
+        'picks': [
+          {'day': '16.09.2026', 'meal_id': 'a&1&0', 'reason': 'Lean chicken'},
+          {'day': '17.09.2026', 'meal_id': 'b&1&0', 'reason': 'Fish fillet'},
+        ],
+      });
+      final fake = FakeGeminiTransport([jsonReply(structured)]);
+      final (summary, orders) = await recommendLunches(
+        food,
+        'light meals',
+        'KEY',
+        language: 'en',
+        transport: fake.call,
+      );
+      expect(orders, {'16.09.2026': 'a&1&0', '17.09.2026': 'b&1&0'});
+      expect(summary, contains('Lean chicken'));
+      final sentBody =
+          jsonDecode(utf8.decode(fake.calls.single.body!)) as Map<String, Object?>;
+      final genCfg = sentBody['generationConfig'] as Map<String, Object?>;
+      expect(genCfg['responseMimeType'], 'application/json');
+      expect(genCfg['responseSchema'], isA<Map<String, Object?>>());
+    });
+
+    test('GeminiLunchAdvisor distinguishes AI picks from local fallback',
+        () async {
+      final structured = jsonEncode({
+        'picks': [
+          {'day': '16.09.2026', 'meal_id': 'a&1&0', 'reason': 'Lean'},
+        ],
+      });
+      final aiAdvisor = GeminiLunchAdvisor(
+        apiKey: 'KEY',
+        transport: FakeGeminiTransport([jsonReply(structured)]).call,
+      );
+      final aiResult = await aiAdvisor.recommend(food, 'light', language: 'en');
+      expect(aiResult.usedAi, isTrue);
+      expect(aiResult.orders, {'16.09.2026': 'a&1&0'});
+
+      const localAdvisor = GeminiLunchAdvisor(apiKey: '');
+      final localResult =
+          await localAdvisor.recommend(food, 'no pork', language: 'en');
+      expect(localResult.usedAi, isFalse);
+      expect(localResult.orders['16.09.2026'], 'a&1&0');
     });
   });
 

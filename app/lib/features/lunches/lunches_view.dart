@@ -926,11 +926,6 @@ class LunchesView extends StatelessWidget {
           Strings.get('filter_hint'),
           style: TextStyle(color: tok.faint, fontSize: tok.fsSmall),
         ),
-        if (!hasKey)
-          Text(
-            Strings.get('recommend_no_key'),
-            style: TextStyle(color: tok.yellow, fontSize: tok.fsSmall),
-          ),
         if (c.aiRunning) ...[
           Row(
             spacing: 8,

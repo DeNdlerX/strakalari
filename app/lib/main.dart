@@ -1,16 +1,11 @@
-// UI entry (+ the headless Android entry point stub).
-//
-// Port of strakalari/flet_ui/__main__.py + the `run()` bootstrap in
-// strakalari/flet_ui/app.py: demo data dir via `STRAKALARI_DATA_DIR`
-// (phase 7 resolves it exactly like `core.helpers.get_user_data_dir`),
-// Riverpod scope, MaterialApp with both token themes, cs/en
-// localizations, and the go_router shell.
+// Application entry points: interactive UI and headless Android background worker.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:strakalari_core/strakalari_core.dart' show getUserDataDir, notifierBackend;
+import 'package:strakalari_core/strakalari_core.dart'
+    show allAccountSensitiveValues, getUserDataDir, notifierBackend, redactValues;
 
 import 'controllers/app_state.dart';
 import 'l10n/strings.dart';
@@ -23,11 +18,9 @@ import 'shell/router.dart';
 import 'shell/theme.dart';
 import 'widgets/error_boundary.dart';
 
-/// Headless Android entry point (PLAN 3.4): `WakeReceiver`/`RefreshReceiver`
-/// starts a headless FlutterEngine running this instead of the UI.
-/// One-line trampoline into the real entry in `platform/android/background.dart`
-/// (the engine resolves the fallback name in the root library).
-/// Must stay tear-offable: hence the explicit `vm:entry-point` pragma.
+/// Headless Android entry point: `WakeReceiver`/`RefreshReceiver` starts a
+/// headless FlutterEngine running this instead of the UI.
+/// Must stay tear-offable via `vm:entry-point`.
 @pragma('vm:entry-point')
 Future<void> backgroundMain() => android_bg.androidBackgroundEntry();
 
@@ -36,16 +29,15 @@ final _router = buildRouter();
 Future<void> main(List<String> args) async {
   // Store (MSIX) build? Decides the data folder, so it comes first.
   if (Platform.isWindows) registerStorePackageProbe();
-  // `ensure_stdio`: the Windows release build has no console, so prints
-  // and uncaught errors go to console.log in the data folder.
+  // Windows release builds have no console, so prints and uncaught errors go to console.log.
   if (windowedBuild) {
     final log = openConsoleLog(getUserDataDir());
-    if (log != null) return runWithConsoleLog(log, () => _main(args));
+    if (log != null) return runWithConsoleLog(log, () => _main(args, consoleLog: log));
   }
   return _main(args);
 }
 
-Future<void> _main(List<String> args) async {
+Future<void> _main(List<String> args, {ConsoleLog? consoleLog}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Data dir, key store, single instance, F4 layout move (may exit this process).
   final ctx = await prepareStartup(args);
@@ -63,6 +55,17 @@ Future<void> _main(List<String> args) async {
           .overrideWithValue((layout: ctx.layoutResult, rootDir: ctx.rootDir)),
     ],
   );
+  if (consoleLog != null) {
+    final rootDir = ctx.rootDir ?? getUserDataDir();
+    consoleLog.scrubber = (line) {
+      final base = scrubConsoleLine(line);
+      try {
+        return redactValues(base, allAccountSensitiveValues(rootDir: rootDir));
+      } catch (_) {
+        return base;
+      }
+    };
+  }
   runApp(UncontrolledProviderScope(container: container, child: const MyApp()));
   // Scheduler, tray, phone background (Python: `main(page)` after render).
   await startPlatformServices(container, ctx);
@@ -115,16 +118,18 @@ class _RegistryFailedApp extends StatelessWidget {
   }
 }
 
-/// Root widget. Kept under the template name so the phase-0 smoke test
-/// still compiles; phase 6 replaces it with real widget tests.
+/// Root application widget.
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final appState = ref.watch(appStateProvider);
-    final light = appState.tok.mode == 'light';
+    final (mode, lang) = ref.watch(appStateProvider.select((s) {
+      final rawLang = '${s.get('language', 'cs')}';
+      return (s.tok.mode, rawLang == 'en' ? 'en' : 'cs');
+    }));
+    Strings.lang = lang;
+    final light = mode == 'light';
     return MaterialApp.router(
       title: Strings.get('app_title'),
       theme: lightTokens.toThemeData(),
@@ -133,7 +138,7 @@ class MyApp extends ConsumerWidget {
       // Keep Theme.of(context) locked in the same frame as appState.tok so
       // shell bars and body never split across light and dark during rebuilds.
       themeAnimationStyle: AnimationStyle.noAnimation,
-      locale: Locale(Strings.lang),
+      locale: Locale(lang),
       supportedLocales: const [Locale('cs'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

@@ -1,12 +1,5 @@
-// Where a windowed build's warnings and tracebacks go.
-//
-// Port of `ensure_stdio` / `_console_log` (flet_ui/startup.py). A
-// windowed Windows build has no console: without this every
-// `print('Warning: …')` in the app (CONTRIBUTING §5 "fail loudly": print
-// where no logger exists) vanished. Python pointed the missing
-// stdout/stderr of its PyInstaller windowed build at `console.log` in the
-// data folder; the Flutter Windows release runner has no console either,
-// so its prints and uncaught errors go there too.
+// Captures stdout prints and uncaught zone errors of windowed Windows release
+// builds into `console.log` inside the data directory (redacting secrets first).
 import 'dart:async';
 import 'dart:io';
 
@@ -17,17 +10,32 @@ import 'package:flutter/foundation.dart';
 const String consoleLogFile = 'console.log';
 const int consoleLogMaxBytes = 1024 * 1024;
 
-/// A line-buffered append handle on `console.log` (each line is flushed).
+final RegExp _consoleKeyPattern = RegExp(r'AIza[0-9A-Za-z_\-]{20,}');
+final RegExp _consoleAuthPattern = RegExp(
+  r'(x-goog-api-key|authorization|cookie|set-cookie|password)\s*[:=]\s*[^\s,;]+',
+  caseSensitive: false,
+);
+
+/// Default pattern-based secret redaction applied to every `console.log` line.
+String scrubConsoleLine(String line) {
+  var out = line.replaceAll(_consoleKeyPattern, '***');
+  out = out.replaceAllMapped(_consoleAuthPattern, (m) => '${m.group(1)}=***');
+  return out;
+}
+
+/// A line-buffered append handle on `console.log` (each line is flushed and scrubbed).
 class ConsoleLog {
   ConsoleLog._(this._file);
   final RandomAccessFile _file;
+  String Function(String)? scrubber;
 
   void writeln(String line) {
     try {
-      _file.writeStringSync('$line\n');
+      final clean = scrubber != null ? scrubber!(line) : scrubConsoleLine(line);
+      _file.writeStringSync('$clean\n');
       _file.flushSync();
     } catch (_) {
-      // stdio must never break the app (Python: errors="replace").
+      // stdio must never break the app.
     }
   }
 

@@ -367,7 +367,7 @@ void main() {
     expect(segments, findsNWidgets(4));
     for (final e in segments.evaluate()) {
       final size = (e.renderObject! as RenderBox).size;
-      expect(size.height, 8);
+      expect(size.height, 10);
       expect(size.width, greaterThan(0));
     }
   });

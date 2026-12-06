@@ -1223,11 +1223,21 @@ class ConfigManager {
       '${get('already_excused_file', './already_excused_lessons.json')}',
       requirePerAccountDir(baseDir));
 
+  String? _excuseHistoryCachePath;
+  DateTime? _excuseHistoryCacheModified;
+  int? _excuseHistoryCacheSize;
+  List<Object?>? _excuseHistoryCache;
+
   /// Loads history from already_excused_lessons.json (or the example
   /// template if missing, with demo rows filtered out).
+  ///
+  /// Uses a file-stat cache (path + mtime + byte size) so repeated UI builds
+  /// avoid re-reading and re-parsing JSON synchronously when unchanged.
   List<Object?> getExcuseHistory() {
     final path = getAlreadyExcusedPath();
-    if (!File(path).existsSync()) {
+    final file = File(path);
+    if (!file.existsSync()) {
+      _excuseHistoryCache = null;
       final examplePath = examplePathFor(path);
       if (File(examplePath).existsSync()) {
         try {
@@ -1245,19 +1255,35 @@ class ConfigManager {
       return [];
     }
     try {
-      final decoded =
-          jsonDecode(File(path).readAsStringSync(encoding: encoding));
-      if (decoded is List) return List.of(decoded);
+      final stat = file.statSync();
+      if (_excuseHistoryCache != null &&
+          _excuseHistoryCachePath == path &&
+          _excuseHistoryCacheModified == stat.modified &&
+          _excuseHistoryCacheSize == stat.size) {
+        return List<Object?>.of(_excuseHistoryCache!);
+      }
+      final decoded = jsonDecode(file.readAsStringSync(encoding: encoding));
+      if (decoded is List) {
+        final result = List<Object?>.of(decoded);
+        _excuseHistoryCachePath = path;
+        _excuseHistoryCacheModified = stat.modified;
+        _excuseHistoryCacheSize = stat.size;
+        _excuseHistoryCache = result;
+        return List<Object?>.of(result);
+      }
+      _excuseHistoryCache = null;
       print("Warning: Excuse history file '$path' does not contain a JSON "
           'list. Treating as empty.');
       return [];
     } on FormatException catch (e) {
+      _excuseHistoryCache = null;
       final backup = quarantineCorruptFile(path);
       final hint = backup.isNotEmpty ? ' Preserved at $backup.' : '';
       print("Warning: Could not read excuse history file '$path': $e. "
           'Treating as empty.$hint');
       return [];
     } on FileSystemException catch (e) {
+      _excuseHistoryCache = null;
       print(
           "Warning: Could not read excuse history file '$path' right now: $e.");
       return [];

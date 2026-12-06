@@ -56,4 +56,15 @@ void main() {
     // Tests run in debug mode: never redirected, like a source run.
     expect(windowedBuild, isFalse);
   });
+
+  test('consoleLogScrubsApiKeysAndCredentials', () {
+    openConsoleLog(dir.path)!
+      ..writeln('key=AIzaSyDummySecretKey1234567890abcd password=mysecret Cookie: sid=xyz')
+      ..close();
+    final text = logFile().readAsStringSync();
+    expect(text, isNot(contains('AIzaSyDummySecretKey1234567890abcd')));
+    expect(text, isNot(contains('mysecret')));
+    expect(text, isNot(contains('sid=xyz')));
+    expect(text, contains('***'));
+  });
 }

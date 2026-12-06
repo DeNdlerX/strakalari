@@ -1,14 +1,20 @@
-// Design tokens — the single source of truth for the whole UI.
+// Design tokens — the single source of truth for the UI and future custom skins.
 //
-// Port of strakalari/flet_ui/theme.py. Both themes are first-class
-// citizens: every screen reads colors only from [tokens] for the active
-// mode. Nothing outside this module may contain a hardcoded color,
-// radius, or spacing value.
-//
-// Scale: 8pt base grid. Type: system font stack, 6 sizes.
+// Every screen reads colors, spacing, and typography exclusively from [Tokens].
+// Scale: 8pt base grid.
 import 'package:flutter/material.dart';
 
-/// Token set for one color mode. Field-for-field port of `Tokens`.
+/// Cross-platform monospace font stack for logs and tabular diagnostics.
+const List<String> monospaceFontFallback = [
+  'JetBrains Mono',
+  'Cascadia Code',
+  'SF Mono',
+  'Consolas',
+  'Menlo',
+  'monospace',
+];
+
+/// Token set for one theme/skin.
 @immutable
 class Tokens {
   final String mode;
@@ -67,9 +73,9 @@ class Tokens {
     this.pad = 16,
     this.gap = 12,
     this.railWidth = 200,
-    this.fsTitle = 20,
+    this.fsTitle = 22,
     this.fsSection = 15,
-    this.fsBody = 13,
+    this.fsBody = 13.5,
     this.fsSmall = 12,
     this.fsTiny = 11,
   });
@@ -230,7 +236,7 @@ class Tokens {
         contentTextStyle: TextStyle(color: text),
       ),
       dialogTheme: DialogThemeData(backgroundColor: card),
-      // Flet look: flat bordered cards, outlined filled inputs, pill buttons.
+      // Flat tonal cards, crisp inputs, modern rounded controls.
       dividerTheme: DividerThemeData(color: border, space: 1, thickness: 1),
       cardTheme: CardThemeData(
         color: card,
@@ -248,18 +254,18 @@ class Tokens {
         fillColor: surface,
         isDense: false,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(radiusSm),
           borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(radiusSm),
           borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: accent, width: 2),
+          borderRadius: BorderRadius.circular(radiusSm),
+          borderSide: BorderSide(color: accent, width: 1.5),
         ),
         labelStyle: TextStyle(fontFamily: fontFamily, color: muted, fontSize: fsBody),
         hintStyle: TextStyle(fontFamily: fontFamily, color: faint, fontSize: fsBody),
@@ -268,107 +274,158 @@ class Tokens {
         style: ElevatedButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: accentText,
+          disabledBackgroundColor: overlay,
+          disabledForegroundColor: faint,
           elevation: 0,
           shadowColor: Colors.transparent,
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: accentText,
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
-          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w500),
+          disabledBackgroundColor: overlay,
+          disabledForegroundColor: faint,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: text,
-          side: BorderSide(color: faint),
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+          disabledForegroundColor: faint,
+          side: BorderSide(color: border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          textStyle: TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w500),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: accent,
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith((s) =>
               s.contains(WidgetState.selected)
-                  ? accent.withValues(alpha: 0.2)
+                  ? accent.withValues(alpha: 0.18)
                   : Colors.transparent),
-          foregroundColor: WidgetStatePropertyAll(text),
-          side: WidgetStatePropertyAll(BorderSide(color: faint)),
+          foregroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) ? text : muted),
+          side: WidgetStatePropertyAll(BorderSide(color: border)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
           textStyle: WidgetStatePropertyAll(
-              TextStyle(fontFamily: fontFamily, fontSize: fsBody)),
+              TextStyle(fontFamily: fontFamily, fontSize: fsSmall, fontWeight: FontWeight.w500)),
         ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? accentText : faint),
+            (s) => s.contains(WidgetState.selected) ? accentText : muted),
         trackColor: WidgetStateProperty.resolveWith((s) =>
             s.contains(WidgetState.selected) ? accent : overlay),
         trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? accent : faint),
+            s.contains(WidgetState.selected) ? accent : border),
       ),
       textTheme: TextTheme(
-        headlineSmall: TextStyle(color: text, fontSize: fsTitle),
-        titleMedium: TextStyle(color: text, fontSize: fsSection),
-        bodyMedium: TextStyle(color: text, fontSize: fsBody),
-        bodySmall: TextStyle(color: muted, fontSize: fsSmall),
-        labelSmall: TextStyle(color: faint, fontSize: fsTiny),
+        headlineSmall: TextStyle(
+            color: text, fontSize: fsTitle, fontWeight: FontWeight.w700, height: 1.25, letterSpacing: -0.3),
+        titleMedium: TextStyle(
+            color: text, fontSize: fsSection, fontWeight: FontWeight.w600, height: 1.3),
+        bodyMedium: TextStyle(color: text, fontSize: fsBody, height: 1.4),
+        bodySmall: TextStyle(color: muted, fontSize: fsSmall, height: 1.35),
+        labelSmall: TextStyle(color: faint, fontSize: fsTiny, height: 1.3),
       ),
       useMaterial3: true,
     );
   }
 }
 
-/// `#RRGGBB` tokens ported 1:1 from theme.py `DARK`.
+/// Default dark palette.
 const Tokens darkTokens = Tokens(
   mode: 'dark',
-  bg: Color(0xFF0F1115),
-  surface: Color(0xFF16191F),
-  card: Color(0xFF1C2027),
-  overlay: Color(0xFF2A2F39),
-  border: Color(0xFF2E3440),
-  text: Color(0xFFE8EAF0),
-  muted: Color(0xFFA7ADBD),
-  faint: Color(0xFF858C9B),
-  accent: Color(0xFF7AA5F8),
-  accentText: Color(0xFF0F1115),
-  green: Color(0xFF8FD0A0),
-  yellow: Color(0xFFE8C87A),
-  red: Color(0xFFE88A9B),
-  orange: Color(0xFFE8A87A),
-  purple: Color(0xFFC4A5F5),
+  bg: Color(0xFF0C0E13),
+  surface: Color(0xFF13161D),
+  card: Color(0xFF191D26),
+  overlay: Color(0xFF242A36),
+  border: Color(0xFF272E3B),
+  text: Color(0xFFECEFF4),
+  muted: Color(0xFFA6AEBE),
+  faint: Color(0xFF7D8699),
+  accent: Color(0xFF6EA0F7),
+  accentText: Color(0xFF0B0E14),
+  green: Color(0xFF5EC987),
+  yellow: Color(0xFFEBC365),
+  red: Color(0xFFF07080),
+  orange: Color(0xFFF2A65A),
+  purple: Color(0xFFB592F5),
 );
 
-/// `#RRGGBB` tokens ported 1:1 from theme.py `LIGHT`.
+/// Default light palette.
 const Tokens lightTokens = Tokens(
   mode: 'light',
-  bg: Color(0xFFEEF1F6),
-  surface: Color(0xFFF5F7FB),
+  bg: Color(0xFFF4F6FA),
+  surface: Color(0xFFFAFBFD),
   card: Color(0xFFFFFFFF),
-  overlay: Color(0xFFE2E8F2),
-  border: Color(0xFFC9D2E0),
-  text: Color(0xFF131A26),
-  muted: Color(0xFF4C5A72),
-  faint: Color(0xFF6F7A90),
-  accent: Color(0xFF2456D6),
+  overlay: Color(0xFFE7ECF4),
+  border: Color(0xFFD8E0EC),
+  text: Color(0xFF111827),
+  muted: Color(0xFF4B5565),
+  faint: Color(0xFF717D91),
+  accent: Color(0xFF2559D9),
   accentText: Color(0xFFFFFFFF),
-  green: Color(0xFF177245),
-  yellow: Color(0xFF9A6206),
-  red: Color(0xFFC2243C),
-  orange: Color(0xFFC2540A),
-  purple: Color(0xFF6F2FC4),
+  green: Color(0xFF16794B),
+  yellow: Color(0xFFA16608),
+  red: Color(0xFFC82841),
+  orange: Color(0xFFC85A0E),
+  purple: Color(0xFF7335CC),
 );
+
+/// Descriptor for one registered app skin (built-in or supporter-unlocked).
+@immutable
+class AppSkin {
+  final String id;
+  final Tokens tokens;
+  final bool supporterOnly;
+
+  const AppSkin({
+    required this.id,
+    required this.tokens,
+    this.supporterOnly = false,
+  });
+}
+
+/// Built-in skins; supporter skins can be appended here without touching views.
+const List<AppSkin> builtInSkins = [
+  AppSkin(id: 'dark', tokens: darkTokens),
+  AppSkin(id: 'light', tokens: lightTokens),
+];
+
+/// Built-in theme presets keyed by skin id.
+final Map<String, Tokens> themePresets = {
+  for (final s in builtInSkins) s.id: s.tokens,
+};
+
+/// Resolves a skin id to its [Tokens], falling back to [darkTokens].
+Tokens skinTokensFor(String? id) {
+  final key = (id ?? 'dark').trim().toLowerCase();
+  return themePresets[key] ?? darkTokens;
+}
 
 /// `'light'` only for exactly `"light"` (case-insensitive); else `'dark'`.
 /// Port of `normalize_mode()`.

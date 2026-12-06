@@ -1,18 +1,14 @@
-// Bakaláři web over plain HTTP: session, login and WebForms helpers.
+// Bakaláři web over plain HTTP: session, login, and WebForms helpers.
 //
-// Port of strakalari/core/bakalari_http.py. Talks to the same pages and
-// endpoints the Bakaláři web app uses itself (never the mobile API): the
-// login form, the pages' own JSON endpoints and, for the WebForms
-// (`.aspx`) pages, form posts and DevExpress callbacks rebuilt from the
-// page's raw HTML.
+// Talks to the same pages and endpoints the Bakaláři web app uses itself
+// (never the mobile API): the login form, the pages' own JSON endpoints, and
+// for WebForms (`.aspx`) pages, form posts and DevExpress callbacks rebuilt
+// from raw HTML.
 //
-// Redirects are followed by hand (302/303 -> GET), storing cookies at
-// every hop — `dart:io` only follows redirects for GET/HEAD, and a
-// transparent client would swallow the `Set-Cookie` on the login 302.
-// Transports are injectable ([HttpTransport]); production runs on
-// `dart:io`, tests use a fake Bakaláři server (no `package:http`:
-// its client follows redirects transparently, which would hide the
-// login cookie — see STATUS.md).
+// Redirects are followed manually (302/303 -> GET), storing cookies at every
+// hop because `dart:io` only follows redirects for GET/HEAD and a transparent
+// client would hide `Set-Cookie` on the login 302. Transports are injectable
+// via [HttpTransport].
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

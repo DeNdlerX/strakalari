@@ -1,18 +1,10 @@
-// Adaptive app shell: rail ↔ bottom bar + More, topbar, error popup.
+// Adaptive application shell: wide navigation rail, narrow bottom bar + More,
+// landscape compact rail, top status/refresh bar, and message/error overlays.
 //
-// Port of the `Shell` in strakalari/flet_ui/app.py. Layout is decided
-// by size, never by platform, so a small desktop window gets the phone
-// layout too:
-// - wide (desktop/tablets): full rail, 8 items side by side panels;
-// - bar (phone portrait): bottom bar, 5 tabs;
-// - side (phone landscape): the same 5 tabs in a slim side rail, so the
-//   content keeps the little height there is.
-//
-// Breakpoints: narrower than 720 px, or lower than 520 px, is narrow
-// (ports of `NARROW_MAX_WIDTH`, `NARROW_MAX_HEIGHT`, `is_narrow()` and
-// `layout_for()`). Pure size predicates live here as top-level
-// functions so widget tests need no [BuildContext].
+// Layout follows viewport size (breakpoints: <720 px width or <520 px height
+// switches to compact phone navigation).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -187,6 +179,17 @@ const Map<String, IconData> _railIcons = {
   'more': Icons.menu,
 };
 
+const Map<String, IconData> _railSelectedIcons = {
+  'today': Icons.home_rounded,
+  'timetable': Icons.calendar_month_rounded,
+  'absences': Icons.event_busy_rounded,
+  'marks': Icons.grade_rounded,
+  'lunches': Icons.restaurant_rounded,
+  'activity': Icons.history_rounded,
+  'settings': Icons.settings_rounded,
+  'more': Icons.menu_open_rounded,
+};
+
 String _titleFor(String route) {
   switch (route) {
     case 'today':
@@ -323,6 +326,45 @@ class AppScaffold extends ConsumerWidget {
     // go_router's inner navigator: a PopScope here, above that navigator, was
     // overruled by it, so Android closed the app on every screen.
     final navRoute = route.startsWith('absences/') ? 'absences' : route;
+    Widget wrapShortcuts(Widget scaffold) {
+      if (narrow) return scaffold;
+      return CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyR, control: true): () {
+            if (!appState.refreshRunning) {
+              if (ref.read(activityControllerProvider).startRefresh('all')) {
+                appSnack(context, Strings.get('refresh_started'));
+              }
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () {
+            if (!appState.refreshRunning) {
+              if (ref.read(activityControllerProvider).startRefresh('all')) {
+                appSnack(context, Strings.get('refresh_started'));
+              }
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.comma, control: true): () {
+            context.go(routeLocation('settings'));
+          },
+          const SingleActivator(LogicalKeyboardKey.comma, meta: true): () {
+            context.go(routeLocation('settings'));
+          },
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (route == 'marks' && appState.marksSelected != null) {
+              appState.selectMarksSubject(appState.marksSelected!);
+            } else if (route == 'lunches' && appState.lunchesSidebarOpen) {
+              appState.setLunchesSidebar(false);
+            }
+          },
+        },
+        child: Focus(
+          autofocus: false,
+          canRequestFocus: false,
+          child: scaffold,
+        ),
+      );
+    }
     switch (layout) {
       case ShellLayout.bar:
         final tabs = narrowTabs;
@@ -354,6 +396,12 @@ class AppScaffold extends ConsumerWidget {
                           child: Icon(_railIcons[tab]!),
                         )
                       : Icon(_railIcons[tab]!),
+                  selectedIcon: tab == 'lunches' && lunchCount > 0
+                      ? Badge(
+                          label: Text('$lunchCount'),
+                          child: Icon(_railSelectedIcons[tab]!),
+                        )
+                      : Icon(_railSelectedIcons[tab]!),
                   label: tab == 'lunches'
                       ? Strings.get('nav_lunches')
                       : _titleFor(tab),
@@ -390,6 +438,12 @@ class AppScaffold extends ConsumerWidget {
                                   child: Icon(_railIcons[tab]!),
                                 )
                               : Icon(_railIcons[tab]!),
+                          selectedIcon: tab == 'lunches' && lunchCount > 0
+                              ? Badge(
+                                  label: Text('$lunchCount'),
+                                  child: Icon(_railSelectedIcons[tab]!),
+                                )
+                              : Icon(_railSelectedIcons[tab]!),
                           label: Text(tab == 'lunches'
                               ? Strings.get('nav_lunches')
                               : _titleFor(tab)),
@@ -412,7 +466,7 @@ class AppScaffold extends ConsumerWidget {
       case ShellLayout.wide:
         var railIndex = shellRoutes.indexOf(navRoute);
         if (railIndex < 0) railIndex = 0;
-        return Scaffold(
+        return wrapShortcuts(Scaffold(
           backgroundColor: tok.bg,
           body: Row(
             children: [
@@ -427,6 +481,7 @@ class AppScaffold extends ConsumerWidget {
                   for (final name in shellRoutes)
                     NavigationRailDestination(
                       icon: Icon(_railIcons[name]!),
+                      selectedIcon: Icon(_railSelectedIcons[name]!),
                       label: Text(
                           name == 'lunches' ? lunchLabel : _titleFor(name)),
                     ),
@@ -436,7 +491,7 @@ class AppScaffold extends ConsumerWidget {
               Expanded(child: right),
             ],
           ),
-        );
+        ));
     }
   }
 
@@ -493,38 +548,52 @@ class AppScaffold extends ConsumerWidget {
 
     final statusPill = TutorialAnchor(
       anchorKey: 'status',
-      child: Tooltip(
-        message: tooltipText,
-        child: InkWell(
-          key: const ValueKey('topbar_status_pill'),
-          onTap: () => context.go(routeLocation('activity')),
-          borderRadius: BorderRadius.circular(tok.radiusSm),
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: [
-                Container(
-                  key: const ValueKey('topbar_status_dot'),
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                  ),
+      child: Semantics(
+        button: true,
+        label: statusText,
+        child: Tooltip(
+          message: tooltipText,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: InkWell(
+              key: const ValueKey('topbar_status_pill'),
+              onTap: () => context.go(routeLocation('activity')),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: tok.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: tok.border),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      color: tok.muted,
-                      fontSize: tok.fsSmall,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      key: const ValueKey('topbar_status_dot'),
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                    maxLines: narrow ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        statusText,
+                        style: TextStyle(
+                          color: tok.muted,
+                          fontSize: tok.fsSmall,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -682,13 +751,22 @@ class AppScaffold extends ConsumerWidget {
         : null;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: narrow ? 8 : 16,
+        vertical: narrow ? 4 : 8,
+      ),
+      decoration: BoxDecoration(
+        color: tok.bg,
+        border: Border(
+          bottom: BorderSide(color: tok.border.withValues(alpha: 0.65)),
+        ),
+      ),
       child: Row(
         children: [
           ?backBtn,
           if (accountPill != null) ...[
             accountPill,
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
           ],
           Expanded(child: statusPill),
           if (updateControl != null) ...[
@@ -696,7 +774,11 @@ class AppScaffold extends ConsumerWidget {
             updateControl,
           ],
           const SizedBox(width: 8),
-          actionControl,
+          Semantics(
+            button: true,
+            label: Strings.get('refresh_data'),
+            child: actionControl,
+          ),
         ],
       ),
     );

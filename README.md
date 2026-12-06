@@ -1,7 +1,7 @@
 # <img src="assets/logo-128.png" width="72" alt="" align="center"> Strakaláři
 
-**Omluvenky do Bakalářů a obědy ve Stravě — samy, bez hlídání.**
-Bezplatná aplikace pro studenty na Windows, macOS, Linux a Android. Nic neprogramujete, jen stáhnete a spustíte.
+**Omluvenky do Bakalářů a obědy ve Stravě na jednom místě.**
+Bezplatná aplikace pro studenty na Windows, macOS, Linux a Android. Stačí stáhnout, přihlásit se a používat.
 
 **[⬇️ Stáhnout nejnovější verzi](https://github.com/DeNdlerX/strakalari/releases)** · [Microsoft Store](https://apps.microsoft.com/detail/9njc9ldmkc3k) · [English version](README.en.md)
 
@@ -27,18 +27,16 @@ Bezplatná aplikace pro studenty na Windows, macOS, Linux a Android. Nic neprogr
 
 > **Windows hlásí „Systém Windows ochránil váš počítač“?** Aplikace nemá placený podpisový certifikát. Klikněte na *Další informace → Přesto spustit*, ale jen u souboru staženého ze stránky Releases výše. Kdo chce, může stažený soubor ověřit proti `SHA256SUMS.txt` u vydání.
 
-> **Na Windows i z Microsoft Storu.** Strakaláře najdete i v **[Microsoft Storu](https://apps.microsoft.com/detail/9njc9ldmkc3k)**. Store verzi podepisuje Microsoft, takže se varování výše neukáže, a aktualizuje se sama. Do Storu chodí jen stabilní verze, bety ne.
-> Přecházíte z instalátoru? Store verze si při prvním spuštění převezme nastavení, hesla i historii. Starou instalaci pak **odinstalujte**, jinak poběží automatizace dvakrát (dvojí omluvenky i objednávky).
+> **Na Windows také v Microsoft Storu.** Verze z **[Microsoft Storu](https://apps.microsoft.com/detail/9njc9ldmkc3k)** je podepsaná Microsoftem (bez varování SmartScreen) a aktualizuje se sama. Do Storu chodí jen stabilní verze.
+> Přecházíte z instalátoru? Při prvním spuštění si Store verze převezme nastavení, hesla i historii a u staré instalace pozastaví automatizaci. Starou verzi pak můžete odinstalovat.
 
 > **Na telefonu** aplikace obnovuje data, omlouvá a objednává i na pozadí (v oznámeních pak trvale svítí přehled — další hodina, dnešní oběd, počet omluvenek k odeslání a zapnutý budík; co v něm je, nebo celý běh na pozadí, nastavíte v *Nastavení → Běh na pozadí*). Po restartu telefonu nebo po aktualizaci se naplánované obnovování zapne samo, aplikaci otevírat nemusíte. Telefon a počítač nastavení nesdílejí, přihlaste se v každém zvlášť. Automatické omlouvání a objednávání nechte zapnuté jen na jednom zařízení.
 
 ## Aktualizace
 
-Když vyjde nová verze, aplikace vám to sama oznámí. Stáhněte nový instalátor ze stránky [Releases](https://github.com/DeNdlerX/strakalari/releases) a spusťte ho přes stávající instalaci (v telefonu nainstalujte nový `.apk` přes stávající aplikaci). **Nastavení, hesla i historie zůstanou.** Nic nemusíte odinstalovávat.
+Když vyjde nová verze, aplikace na ni upozorní. Stáhněte nový instalátor ze stránky [Releases](https://github.com/DeNdlerX/strakalari/releases) a nainstalujte ho přes stávající verzi (v telefonu nový `.apk`). **Nastavení, hesla i historie zůstanou zachovány.**
 
-> **Přechod na novou verzi aplikace:** nová verze se nainstaluje přímo přes tu původní jako běžná aktualizace. **Nastavení, hesla i historie zůstanou na svém místě a převezmou se samy, bez jakéhokoli dalšího kroku.**
-
-Verzi z Microsoft Storu aktualizuje sám Store, aplikace na nové verze neupozorňuje.
+Verzi z Microsoft Storu aktualizuje samotný Store.
 
 Chcete dostávat i testovací verze dřív než ostatní? V *Nastavení → Diagnostika* přepněte kanál aktualizací na **Beta** (jen u verze ze stránky Releases).
 

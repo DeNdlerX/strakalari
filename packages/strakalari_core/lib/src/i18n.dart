@@ -136,6 +136,12 @@ const Map<String, Map<String, String>> messages = {
     'cs': '{n} omluvenek se nepodařilo odeslat',
     'en': '{n} excuse(s) could not be sent',
   },
+  'auto_excuse_circuit_open': {
+    'cs':
+        'Automatické omlouvání bylo pozastaveno po opakovaných selháních nebo nepotvrzených odesláních. Zkontrolujte Bakaláře a Aktivitu.',
+    'en':
+        'Auto-excusing was paused after repeated failed or unconfirmed sends. Check Bakaláři and Activity.',
+  },
   'auto_excuse_outbox_unknown': {
     'cs': 'Automatické omlouvání přeskočeno — Komens → Odeslané se nepodařilo načíst',
     'en': 'Auto-excuse skipped — Komens → Sent could not be read',

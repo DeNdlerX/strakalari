@@ -1,15 +1,8 @@
-// Wake-up alarm before the first lesson, and the Android home-screen widget.
+// Wake-up alarm scheduling before the first lesson and Android home-screen widget data.
 //
-// Port of strakalari/core/wakeup.py. Everything here is pure (no Android
-// runtime: tests and the desktop app run it as is) except [syncAndroid],
-// which hands the results to the phone's side through [wakeupPhoneBridge]
-// (implemented by the app in phase 8; Android execution lives there).
-//
-// Both results are plans the phone carries out while Dart isn't running:
-// the alarm queue covers the next two weeks (``AlarmReceiver`` arms one
-// alarm after another), and the widget data carries dates and clock times
-// instead of "today" / "now", so the widget itself works out the day to show
-// and the running lesson, also after midnight or between lessons.
+// Pure scheduling logic (usable on desktop and tests) with [syncAndroid]
+// pushing two-week alarm queues and date-stamped widget data to the native
+// Android bridge so both operate even when Dart is not running.
 import 'dart:convert';
 
 import 'package:clock/clock.dart';

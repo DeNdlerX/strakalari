@@ -1,18 +1,10 @@
-// Platform start-up: what `main.py`, `flet_ui/app.py` `run()` /
-// `run_mobile()` and the platform half of `main(page)` do around the UI.
+// Platform startup orchestration for desktop and mobile:
 //
-// * Desktop: the OS key store (Python's `keyring`), `--forget-secrets`
-//   (the uninstaller), the single-instance guard (`ensure_single_primary`,
-//   `mode="ping"` for `--minimized` like the tray), toasts, the tray with
-//   hide-to-tray, and the scheduler (`_register_jobs`).
-// * Android: the data dir (`getApplicationSupportDirectory()/data`, what
-//   Flet set as `FLET_APP_STORAGE_DATA`), the Keystore-wrapped key, the
-//   phone bridges, the scheduler, the background service + wake alarm
-//   (`_setup_phone_background`) and the hand-off port the headless
-//   wake-up uses while the UI is alive.
-//
-// Deviation (one process, PLAN §3.2): the tray, the window and the
-// scheduler live in one process; Python ran a tray parent and a Flet child.
+// * Desktop: OS key store, `--forget-secrets` (uninstaller), single-instance
+//   guard, toasts, system tray with hide-to-tray, and background scheduler.
+// * Android/iOS: private app data directory, Keystore/Keychain key warming,
+//   native platform bridges, scheduler, background service, and headless
+//   hand-off port.
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';

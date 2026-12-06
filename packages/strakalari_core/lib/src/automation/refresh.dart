@@ -1071,6 +1071,9 @@ Future<void> _autoPhases(
       if (result.excusesSent > 0) {
         emit('auto_excuses_sent', {'n': result.excusesSent});
       }
+      if (app is Strakalari && app.lastExcuseCircuitTripped) {
+        throw AutomationError(t('auto_excuse_circuit_open'));
+      }
       if (result.excusesFailed > 0) {
         throw AutomationError(
             t('auto_excuses_failed', args: {'n': result.excusesFailed}));

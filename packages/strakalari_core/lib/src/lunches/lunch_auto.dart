@@ -1,21 +1,8 @@
-// Automatic lunch picks (`strava_order_mode = auto`) — pure helpers.
+// Automatic lunch picks (`strava_order_mode = auto`) — pure selection helpers.
 //
-// Port of strakalari/core/lunch_auto.py. Used by the refresh pipeline (auto
-// mode) and the Lunches view filter: first non-banned meal per orderable
-// day, optionally Gemini picks when an auto run is due. No I/O except the
-// optional Gemini request.
-//
-// Cross-module notes (phase-3 rewires, see STATUS.md):
-// - Food-ban matching delegates to planning/matching.dart
-//   ([_isFoodBannedPair] → `isFoodBanned`); the stem/token logic lives
-//   there, exactly like lunch_auto.py calls matching.is_food_banned.
-// - [orderWindowPredicate] resolves its cutoff and free-day set from
-//   school_presets (`resolveLunchCutoff` / `effectiveCalendar(...,
-//   clip: false)`), like lunch_auto.py; the optional
-//   [cutoffOverride]/[freeDaysOverride] seams stay for tests.
-// - Key decryption ([decryptStrict], [isEncryptedFlag]), [getLanguage],
-//   [canonicalDayKey] and [parseCzDate] are the already-ported canonical
-//   implementations.
+// Used by the refresh pipeline (auto mode) and the Lunches filter: picks the
+// first non-banned meal per orderable day, or delegates to Gemini when an AI
+// run is due. No disk I/O except optional key decryption and Gemini requests.
 import 'package:clock/clock.dart';
 
 import '../i18n.dart';

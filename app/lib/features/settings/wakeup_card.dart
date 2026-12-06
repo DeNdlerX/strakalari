@@ -4,6 +4,7 @@ import 'package:strakalari_core/strakalari_core.dart' as core;
 
 import '../../l10n/strings.dart';
 import '../../widgets/overlays.dart';
+import '../common/app_tokens.dart';
 import '../common/format.dart';
 import 'settings_controller.dart';
 import 'settings_view.dart';
@@ -65,10 +66,11 @@ class _WakeupCardState extends State<WakeupCard> {
       Text(Strings.format('wakeup_hint', {'n': minutes})),
     ];
     if (!enabled) return rows;
+    final tok = tokensOf(context);
     final scheme = Theme.of(context).colorScheme;
     if (!phone.notificationsEnabled) {
       rows
-        ..add(_small(Strings.get('wakeup_notif_off'), color: Colors.amber))
+        ..add(_small(Strings.get('wakeup_notif_off'), color: tok.yellow))
         ..add(Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.icon(
             icon: const Icon(Icons.notifications_active),
@@ -83,7 +85,7 @@ class _WakeupCardState extends State<WakeupCard> {
     }
     if (!phone.exactAlarmsAllowed) {
       rows
-        ..add(_small(Strings.get('wakeup_exact_off'), color: Colors.amber))
+        ..add(_small(Strings.get('wakeup_exact_off'), color: tok.yellow))
         ..add(Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(

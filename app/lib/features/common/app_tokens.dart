@@ -4,18 +4,14 @@ import 'package:strakalari_core/strakalari_core.dart' as core;
 
 import '../../shell/theme.dart';
 
-// One token table: `Tokens` (shell/theme.dart), ported from
-// `strakalari/flet_ui/theme.py`. `AppTokens` is kept as another name for it
-// so feature code and tests read the same way; there is no second set of
-// values to drift.
-export '../../shell/theme.dart' show Tokens, statusColor;
+// Single token table (`Tokens` in shell/theme.dart); `AppTokens` is an alias
+// so feature views and tests share the same values.
+export '../../shell/theme.dart' show Tokens, monospaceFontFallback, statusColor;
 
 typedef AppTokens = Tokens;
 
-/// `#RRGGBB` at `alpha` opacity — the same RGB with an alpha channel,
-/// exactly like `theme.tint`.
+/// Applies [alpha] opacity to [color] using half-to-even rounding.
 Color tintColor(Color color, double alpha) {
-  // Python `round()`: halves go to even (`theme.tint`).
   final a = core.roundHalfEvenToInt(alpha.clamp(0.0, 1.0) * 255);
   return Color.fromARGB(
     a,

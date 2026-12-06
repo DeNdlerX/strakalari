@@ -1,7 +1,5 @@
-// Bakaláři session reuse: in-memory exclusive-lending pool (3a) and
-// Fernet-encrypted on-disk cookie store `bakalari_session.enc` (3b).
-//
-// See `docs/qa-roadmap/design-F6.md` §6.
+// Bakaláři session reuse: in-memory exclusive-lending pool and Fernet-encrypted
+// on-disk cookie store (`bakalari_session.enc`).
 import 'dart:convert';
 import 'dart:io';
 

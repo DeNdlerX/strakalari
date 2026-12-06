@@ -168,16 +168,51 @@ String _mobileDataDir() {
 /// Store data dirs whose first-run migration was already attempted.
 final Set<String> _storeDataDirs = {};
 
+/// Pauses automation in a classic desktop install after the Microsoft Store
+/// build imports its data so two installs never send duplicate excuses/orders.
+void _pauseLegacyInstallAutomation(String legacyDir) {
+  void pauseConfigFile(String path) {
+    final file = File(path);
+    if (!file.existsSync()) return;
+    try {
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is! Map) return;
+      final map = Map<String, Object?>.from(decoded);
+      if (map['automation_paused'] == true) return;
+      map['automation_paused'] = true;
+      atomicWriteJson(path, map);
+    } on Object catch (e) {
+      // Best-effort: legacy dir may be read-only or locked.
+      print('Warning: could not pause automation in legacy config ($path): $e');
+    }
+  }
+
+  pauseConfigFile(p.join(legacyDir, 'config.json'));
+  final accountsDir = Directory(p.join(legacyDir, accountsDirName));
+  if (accountsDir.existsSync()) {
+    try {
+      for (final entity in accountsDir.listSync(recursive: false)) {
+        if (entity is Directory &&
+            p.basename(entity.path) != migratingDirName) {
+          pauseConfigFile(p.join(entity.path, 'config.json'));
+        }
+      }
+    } on Object catch (_) {}
+  }
+}
+
 /// `%LOCALAPPDATA%\Strakalari` for the Store (MSIX) build.
 String _storeAppDataDir() {
   final target = _platformDataDir();
   if (_storeDataDirs.contains(target)) return target;
   final legacy = legacyDesktopDataDir();
-  if (legacy != null &&
-      _needsBundleMigration(legacy, target) &&
-      !_migrateBundleData(legacy, target)) {
-    print('Warning: could not copy the data of the classic install '
-        '($legacy); starting with empty settings.');
+  if (legacy != null && _needsBundleMigration(legacy, target)) {
+    if (_migrateBundleData(legacy, target)) {
+      _pauseLegacyInstallAutomation(legacy);
+    } else {
+      print('Warning: could not copy the data of the classic install '
+          '($legacy); starting with empty settings.');
+    }
   }
   _storeDataDirs.add(target);
   return target;

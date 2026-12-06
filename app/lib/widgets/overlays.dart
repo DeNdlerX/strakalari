@@ -1,4 +1,5 @@
 import '../l10n/strings.dart';
+import '../shell/theme.dart' show monospaceFontFallback;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'app_widgets.dart' show dialogWidth;
@@ -104,13 +105,15 @@ class _ErrorDialogState extends State<ErrorDialog> {
           height: 220,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey),
+            border: Border.all(color: Theme.of(context).dividerColor),
             borderRadius: BorderRadius.circular(8),
           ),
           child: SingleChildScrollView(
             child: SelectableText(body,
-                style: const TextStyle(
-                    fontFamily: 'Consolas', fontSize: 12)),
+                style: TextStyle(
+                    fontFamily: monospaceFontFallback.first,
+                    fontFamilyFallback: monospaceFontFallback,
+                    fontSize: 12)),
           ),
         ),
       ];

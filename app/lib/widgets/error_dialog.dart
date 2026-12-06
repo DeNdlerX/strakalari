@@ -66,7 +66,7 @@ Future<void> showErrorDialog(
                         TextStyle(color: tok.text, fontSize: tok.fsBody)),
                 SelectableText(Strings.get('error_not_yours'),
                     style: TextStyle(
-                        color: Colors.grey, fontSize: tok.fsSmall)),
+                        color: tok.muted, fontSize: tok.fsSmall)),
               ] else ...[
                 if (summary.isNotEmpty)
                   SelectableText(summary,
@@ -74,20 +74,22 @@ Future<void> showErrorDialog(
                           color: tok.text, fontSize: tok.fsBody)),
                 SelectableText(Strings.get('error_hint'),
                     style: TextStyle(
-                        color: Colors.grey, fontSize: tok.fsSmall)),
+                        color: tok.muted, fontSize: tok.fsSmall)),
                 Container(
                   height: 220,
                   width: dialogWidth(dialogContext, 560),
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey),
+                    border: Border.all(color: tok.border),
                     borderRadius:
                         BorderRadius.circular(tok.radiusSm),
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(body,
-                        style: const TextStyle(
-                            fontFamily: 'Consolas', fontSize: 12)),
+                        style: TextStyle(
+                            fontFamily: monospaceFontFallback.first,
+                            fontFamilyFallback: monospaceFontFallback,
+                            fontSize: 12)),
                   ),
                 ),
               ],

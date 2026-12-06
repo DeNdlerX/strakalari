@@ -9,8 +9,8 @@ import 'package:app/features/common/open_url.dart' as open_url;
 import 'package:app/widgets/app_widgets.dart' as w;
 import 'package:app/widgets/overlays.dart';
 
-/// Log tail with known secret values scrubbed: the only form logs may be
-/// copied in. Port of `activity.redacted_log_tail`.
+/// Log tail with known secret values scrubbed; the only form logs may be
+/// copied in.
 String redactedLogTail(ActivityController c, [int limit = 200]) {
   final lines = c.logLines.length > limit
       ? c.logLines.sublist(c.logLines.length - limit)
@@ -18,7 +18,7 @@ String redactedLogTail(ActivityController c, [int limit = 200]) {
   return [for (final line in lines) core.redactText(line, c.config)].join('\n');
 }
 
-/// Time helpers (port of activity._ago/_clock/_duration/_run_when).
+/// Relative time formatting helpers.
 String agoText(DateTime? when, DateTime now) {
   if (when == null) return '—';
   final secs = now.difference(when).inSeconds;
@@ -891,13 +891,15 @@ class ActivityView extends StatelessWidget {
             width: 58,
             child: Text(stamp,
                 style: TextStyle(
-                    fontFamily: 'Consolas',
+                    fontFamily: monospaceFontFallback.first,
+                    fontFamilyFallback: monospaceFontFallback,
                     fontSize: tok.fsTiny,
                     color: tok.faint))),
         Expanded(
             child: SelectableText(message,
                 style: TextStyle(
-                    fontFamily: 'Consolas',
+                    fontFamily: monospaceFontFallback.first,
+                    fontFamilyFallback: monospaceFontFallback,
                     fontSize: tok.fsSmall,
                     color: color))),
       ],

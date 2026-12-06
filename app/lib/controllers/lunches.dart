@@ -599,14 +599,28 @@ extension LunchLogic on AppState {
     return path;
   }
 
-  /// Current blacklist words (display, fail-open to `[]`).
+  /// Current blacklist words (display, fail-open to `[]`), stat-cached so
+  /// repeated UI builds avoid re-reading and re-parsing JSON when unchanged.
   List<String> blacklistWords() {
     final path = _blacklistPath();
     try {
       final file = File(path);
-      if (!file.existsSync()) return [];
+      if (!file.existsSync()) {
+        _blacklistCache = null;
+        return [];
+      }
+      final stat = file.statSync();
+      if (_blacklistCache != null &&
+          _blacklistCachePath == path &&
+          _blacklistCacheModified == stat.modified &&
+          _blacklistCacheSize == stat.size) {
+        return List<String>.of(_blacklistCache!);
+      }
       final data = jsonDecode(file.readAsStringSync(encoding: utf8));
-      if (data is! List) return [];
+      if (data is! List) {
+        _blacklistCache = null;
+        return [];
+      }
       final words = {
         for (final w in data)
           if ('$w'.trim().isNotEmpty &&
@@ -614,8 +628,13 @@ extension LunchLogic on AppState {
             '$w'.trim(),
       }.toList()
         ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      return words;
+      _blacklistCachePath = path;
+      _blacklistCacheModified = stat.modified;
+      _blacklistCacheSize = stat.size;
+      _blacklistCache = words;
+      return List<String>.of(words);
     } catch (_) {
+      _blacklistCache = null;
       return [];
     }
   }
@@ -692,6 +711,7 @@ extension LunchLogic on AppState {
 
   void writeBlacklist(List<String> words) {
     final unique = words.toSet().toList()..sort();
+    _blacklistCache = null;
     atomicWriteJson(_blacklistPath(), unique);
   }
 }

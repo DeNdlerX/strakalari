@@ -1,7 +1,5 @@
-// Shared components: cards, rows, badges, buttons, fields.
-//
-// Port of strakalari/flet_ui/components.py. Every screen reads colors
-// only from [Tokens]; nothing here hardcodes a color, radius or spacing.
+// Shared UI components: cards, headers, badges, meters, and date helpers.
+// Every widget reads colors and metrics exclusively from [Tokens].
 import 'package:flutter/material.dart';
 import 'package:strakalari_core/strakalari_core.dart';
 
@@ -71,7 +69,7 @@ double dialogWidth(BuildContext context, double preferred) {
 
 // -- text --------------------------------------------------------------------
 
-/// Section heading. Port of `section_header()`.
+/// Section eyebrow heading.
 class SectionHeader extends StatelessWidget {
   final String text;
   final Tokens tok;
@@ -80,17 +78,18 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.only(top: 4),
       child: Text(text.toUpperCase(),
           style: TextStyle(
               color: tok.faint,
-              fontSize: tok.fsSmall,
+              fontSize: tok.fsTiny,
+              letterSpacing: 0.7,
               fontWeight: FontWeight.w700)),
     );
   }
 }
 
-/// Muted hint line. Port of `hint_text()`.
+/// Muted hint line.
 class HintText extends StatelessWidget {
   final String text;
   final Tokens tok;
@@ -99,11 +98,11 @@ class HintText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(text,
-        style: TextStyle(color: tok.muted, fontSize: tok.fsSmall));
+        style: TextStyle(color: tok.muted, fontSize: tok.fsSmall, height: 1.35));
   }
 }
 
-/// One activity-log line. Port of `log_line()`.
+/// One activity-log line rendered with a cross-platform monospace fallback stack.
 class LogLineText extends StatelessWidget {
   final String text;
   final Tokens tok;
@@ -113,7 +112,10 @@ class LogLineText extends StatelessWidget {
   Widget build(BuildContext context) {
     return SelectableText(text,
         style: TextStyle(
-            color: tok.muted, fontSize: tok.fsSmall, fontFamily: 'Consolas'));
+            color: tok.muted,
+            fontSize: tok.fsSmall,
+            fontFamily: monospaceFontFallback.first,
+            fontFamilyFallback: monospaceFontFallback));
   }
 }
 
@@ -208,6 +210,7 @@ class HeaderRow extends StatelessWidget {
                   style: TextStyle(
                       color: tok.text,
                       fontSize: tok.fsTitle,
+                      letterSpacing: -0.3,
                       fontWeight: FontWeight.w700)),
               if (updated.isNotEmpty)
                 Text(updated,
@@ -224,7 +227,7 @@ class HeaderRow extends StatelessWidget {
 
 // -- badges / meters / dots --------------------------------------------------
 
-/// Pill badge. Port of `badge()`.
+/// Tonal status badge.
 class Badge extends StatelessWidget {
   final String text;
   final Tokens tok;
@@ -240,8 +243,9 @@ class Badge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        border: Border.all(color: c),
-        borderRadius: BorderRadius.circular(tok.radiusSm),
+        color: c.withValues(alpha: 0.12),
+        border: Border.all(color: c.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(text,
           style: TextStyle(
@@ -250,8 +254,7 @@ class Badge extends StatelessWidget {
   }
 }
 
-/// Badge for an excuse-task kind (late/soon/early/short/long).
-/// Port of `kind_badge()`.
+/// Tonal badge for an excuse-task kind (late/soon/early/short/long).
 class KindBadge extends StatelessWidget {
   final String kind;
   final Tokens tok;
@@ -268,13 +271,14 @@ class KindBadge extends StatelessWidget {
     };
     final k = kind.toLowerCase();
     final color = (k == 'late' || k == 'soon' || k == 'early')
-        ? tok.yellow
+        ? tok.orange
         : tok.accent;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(tok.radiusSm),
+        color: color.withValues(alpha: 0.12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(Strings.get(labels[k] ?? 'kind_short'),
           style: TextStyle(
@@ -438,10 +442,10 @@ class StatCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
-          spacing: 2,
+          spacing: 4,
           children: [
             Text(label,
-                style: TextStyle(color: tok.muted, fontSize: tok.fsBody)),
+                style: TextStyle(color: tok.muted, fontSize: tok.fsSmall)),
             Tooltip(
               message: singleLine ? value : '',
               child: Text(value,
@@ -450,6 +454,7 @@ class StatCard extends StatelessWidget {
                   style: TextStyle(
                       color: color,
                       fontSize: tok.fsTitle,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                       fontWeight: FontWeight.w700)),
             ),
           ],
