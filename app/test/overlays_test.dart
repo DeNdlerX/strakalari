@@ -142,7 +142,7 @@ void main() {
       await t.pumpWidget(MaterialApp(
           home: Scaffold(
               body: MorePage(onOpen: opened.add))));
-      for (final (route, _, label) in MorePage.entries) {
+      for (final (route, _, label) in MorePage(onOpen: (_) {}).entries) {
         await t.tap(find.text(Strings.get(label)));
         await t.pump();
         expect(opened, contains(route));

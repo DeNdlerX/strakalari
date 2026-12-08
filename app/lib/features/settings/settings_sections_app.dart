@@ -57,6 +57,8 @@ extension _SettingsAppSections on SettingsView {
           ),
         ),
       ),
+      // Only phones and small windows have a bottom bar.
+      if (narrow) _barTabsCard(),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -90,6 +92,48 @@ extension _SettingsAppSections on SettingsView {
         ),
       ),
     ];
+  }
+
+  /// Which screens sit in the phone's bottom bar; the rest go under More.
+  Widget _barTabsCard() {
+    final c = controller;
+    final bar = barTabsFrom(c.get('narrow_tabs'));
+    void toggle(String route, bool on) {
+      final next = on ? [...bar, route] : bar.where((r) => r != route);
+      c.save({'narrow_tabs': barTabsFrom(next.toList())});
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CardTitle(Strings.get('bar_tabs')),
+            _Hint(Strings.get('bar_tabs_hint')),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final route in barChoices)
+                  FilterChip(
+                    key: Key('settings:bar:$route'),
+                    label: Text(Strings.get('nav_$route')),
+                    selected: bar.contains(route),
+                    // Keep at least one screen, and no more than fit.
+                    onSelected: bar.contains(route)
+                        ? (bar.length > 1 ? (v) => toggle(route, v) : null)
+                        : (bar.length < maxBarTabs
+                            ? (v) => toggle(route, v)
+                            : null),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // -- advanced -------------------------------------------------------------------------------

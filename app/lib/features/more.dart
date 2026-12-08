@@ -7,12 +7,16 @@ import 'package:flutter/material.dart';
 import '../controllers/app_state.dart';
 import '../features/common/app_tokens.dart';
 import '../l10n/strings.dart';
+import '../shell/router.dart' show moreRoutes;
 import '../widgets/account_switcher.dart' show accountInitial;
 
 /// Phone menu: the screens that don't fit the bottom bar.
 /// Port of `strakalari/flet_ui/views/more.py`.
 class MorePage extends StatelessWidget {
   final void Function(String route) onOpen;
+
+  /// The screens to list (Settings last); the default bar's by default.
+  final List<String> routes;
   final bool isAndroid;
   final AppTokens? tokens;
 
@@ -24,6 +28,7 @@ class MorePage extends StatelessWidget {
   const MorePage({
     super.key,
     required this.onOpen,
+    this.routes = moreRoutes,
     this.isAndroid = false,
     this.tokens,
     this.activeAccountLabel,
@@ -31,22 +36,34 @@ class MorePage extends StatelessWidget {
     this.onSwitchAccount,
   });
 
-  static const List<(String, IconData, String)> entries = [
-    ('absences', Icons.event_busy_outlined, 'nav_absences'),
-    ('activity', Icons.history_outlined, 'nav_activity'),
-    ('settings', Icons.settings_outlined, 'nav_settings'),
-  ];
+  /// Icon and label for every screen the menu can list.
+  static const Map<String, (IconData, String)> _entryFor = {
+    'today': (Icons.home_outlined, 'nav_today'),
+    'timetable': (Icons.calendar_month_outlined, 'nav_timetable'),
+    'komens': (Icons.mail_outline, 'nav_komens'),
+    'absences': (Icons.event_busy_outlined, 'nav_absences'),
+    'marks': (Icons.grade_outlined, 'nav_marks'),
+    'lunches': (Icons.restaurant_outlined, 'nav_lunches'),
+    'activity': (Icons.history_outlined, 'nav_activity'),
+    'settings': (Icons.settings_outlined, 'nav_settings'),
+  };
+
+  List<(String, IconData, String)> get entries => [
+        for (final r in routes)
+          if (_entryFor[r] case final e?) (r, e.$1, e.$2),
+      ];
 
   static const (String, IconData, String) alarmEntry =
       ('alarm', Icons.alarm, 'sec_alarm');
 
   List<(String, IconData, String)> visibleEntries() {
-    if (!isAndroid) return entries;
+    final items = entries;
+    if (!isAndroid || items.isEmpty) return items;
     // Android inserts the alarm shortcut before settings.
     return [
-      ...entries.take(entries.length - 1),
+      ...items.take(items.length - 1),
       alarmEntry,
-      entries.last,
+      items.last,
     ];
   }
 

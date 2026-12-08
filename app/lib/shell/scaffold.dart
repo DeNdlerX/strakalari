@@ -51,12 +51,13 @@ String? backTarget({
   required bool narrow,
   required bool wizardShown,
   String? from,
+  List<String> more = moreRoutes,
 }) {
   if (route == 'today' || wizardShown) return null;
   if (route == 'absences/plan' || route == 'absences/limits') {
     return sanitizeBackOrigin(from) ?? 'absences';
   }
-  return (moreRoutes.contains(route) && narrow) ? 'more' : 'today';
+  return (more.contains(route) && narrow) ? 'more' : 'today';
 }
 
 /// The phone screen's own sub-page Back closes first ("" = none).
@@ -69,6 +70,7 @@ String subpageOpen({
   if (!narrow) return '';
   if (route == 'settings' && state.settingsOpen) return 'settings';
   if (route == 'marks' && state.marksSelected != null) return 'marks';
+  if (route == 'komens' && state.komensCloseDetail != null) return 'komens';
   if (route == 'lunches' && state.lunchToolsOpen) return 'lunches';
   return '';
 }
@@ -90,6 +92,8 @@ void closeSubpage({
     }
   } else if (which == 'lunches') {
     state.setLunchTools(false);
+  } else if (which == 'komens') {
+    state.komensCloseDetail?.call();
   }
 }
 
@@ -125,6 +129,7 @@ class ShellBackScope extends ConsumerWidget {
       narrow: narrow,
       wizardShown: appState.wizardShown,
       from: from,
+      more: moreRoutesFor(appState.barTabs),
     );
     return PopScope(
       canPop: subpage.isEmpty && target == null,
@@ -163,6 +168,7 @@ void _stepBackOnPhone(
         narrow: narrow,
         wizardShown: state.wizardShown,
         from: from,
+        more: moreRoutesFor(state.barTabs),
       );
   if (dest != null) {
     context.go(routeLocation(dest));
@@ -172,6 +178,7 @@ void _stepBackOnPhone(
 const Map<String, IconData> _railIcons = {
   'today': Icons.home_outlined,
   'timetable': Icons.calendar_month_outlined,
+  'komens': Icons.mail_outline,
   'absences': Icons.event_busy_outlined,
   'marks': Icons.grade_outlined,
   'lunches': Icons.restaurant_outlined,
@@ -183,6 +190,7 @@ const Map<String, IconData> _railIcons = {
 const Map<String, IconData> _railSelectedIcons = {
   'today': Icons.home_rounded,
   'timetable': Icons.calendar_month_rounded,
+  'komens': Icons.mail_rounded,
   'absences': Icons.event_busy_rounded,
   'marks': Icons.grade_rounded,
   'lunches': Icons.restaurant_rounded,
@@ -197,6 +205,8 @@ String _titleFor(String route) {
       return Strings.get('nav_today');
     case 'timetable':
       return Strings.get('nav_timetable');
+    case 'komens':
+      return Strings.get('nav_komens');
     case 'absences':
       return Strings.get('nav_absences');
     case 'marks':
@@ -368,11 +378,11 @@ class AppScaffold extends ConsumerWidget {
     }
     switch (layout) {
       case ShellLayout.bar:
-        final tabs = narrowTabs;
+        final tabs = narrowTabsFor(appState.barTabs);
         var index = tabs.indexOf(navRoute);
         if (index < 0) {
           index = tabs.indexOf('more');
-          if (moreRoutes.contains(navRoute)) {
+          if (moreRoutesFor(appState.barTabs).contains(navRoute)) {
             // Bar keeps More selected while a More screen is open.
           } else {
             index = 0;
@@ -411,7 +421,7 @@ class AppScaffold extends ConsumerWidget {
           ),
         );
       case ShellLayout.side:
-        final tabs = narrowTabs;
+        final tabs = narrowTabsFor(appState.barTabs);
         var sideIndex = tabs.indexOf(navRoute);
         if (sideIndex < 0) sideIndex = tabs.indexOf('more');
         return Scaffold(
@@ -727,7 +737,7 @@ class AppScaffold extends ConsumerWidget {
 
     // An open Settings section has its own back arrow: don't show a second.
     final backBtn = (narrow &&
-            moreRoutes.contains(route) &&
+            moreRoutesFor(appState.barTabs).contains(route) &&
             subpageOpen(route: route, narrow: narrow, state: appState).isEmpty)
         ? IconButton(
             key: const ValueKey('topbar_back_btn'),

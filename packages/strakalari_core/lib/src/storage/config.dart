@@ -167,6 +167,8 @@ const Map<String, Object> canonicalDefaults = {
   'excuse_day_per_lesson': false,
   'timetable_view': 'table',
   'compact_density': false,
+  // Phone bottom bar: the screens before "Více" (empty = the default ones).
+  'narrow_tabs': [],
   // Marks view: "auto" detects 1–5 vs percent per subject; a per-subject
   // choice ({subject: "grade" | "percent"}) beats the global one.
   'marks_scale': 'auto',

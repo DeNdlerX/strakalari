@@ -148,8 +148,8 @@ void main() {
   });
 
   test('configKeyClassificationMatchesDesignSpec', () {
-    expect(globalConfigKeys.length, 25);
-    expect(canonicalDefaults.length, 82);
+    expect(globalConfigKeys.length, 26);
+    expect(canonicalDefaults.length, 83);
     for (final k in globalConfigKeys) {
       expect(canonicalDefaults.containsKey(k), isTrue, reason: 'Missing $k');
     }

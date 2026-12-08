@@ -85,6 +85,7 @@
   "excuse_day_per_lesson": false,
   "timetable_view": "table",
   "compact_density": false,
+  "narrow_tabs": [],
   "marks_scale": "auto",
   "marks_subject_scales": {},
   "marks_percent_bands": [],

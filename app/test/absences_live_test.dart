@@ -139,7 +139,7 @@ void main() {
     expect(find.byType(LivePlannerPage), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.destinations, hasLength(7));
+    expect(rail.destinations, hasLength(shellRoutes.length));
     expect(rail.selectedIndex, shellRoutes.indexOf('absences'));
   });
 

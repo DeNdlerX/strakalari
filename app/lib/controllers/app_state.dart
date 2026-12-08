@@ -17,12 +17,13 @@ import '../l10n/strings.dart';
 import '../platform/android/android_channel.dart' show AndroidChannel;
 import '../platform/android/android_keystore.dart' show ensureWarmed;
 import '../platform/ios/ios_keystore.dart' show ensureIosWarmed;
-import '../shell/router.dart' show routeForLocation;
+import '../shell/router.dart' show barTabsFrom, routeForLocation;
 import '../shell/theme.dart';
 import '../tutorial/tours.dart';
 
 part 'activity.dart';
 part 'excuses.dart';
+part 'komens.dart';
 part 'lunches.dart';
 part 'marks.dart';
 part 'planner.dart';
@@ -709,6 +710,8 @@ class AppState {
     marksSelected = null;
     marksEditing = null;
     marksCalcStore.clear();
+    komensScreen = null;
+    komensCloseDetail = null;
     plannerTerm = null;
     plannerShowAllPicks = false;
     yearPlanCacheKey = null;
@@ -1153,6 +1156,15 @@ class AppState {
   String? marksEditing;
   final Map<String, Map<String, String>> marksCalcStore = {};
 
+  // -- Komens UI memory ------------------------------------------------------
+  /// The Komens screen's state (its controller), kept while the app runs so
+  /// leaving the screen does not reload it; dropped on an account switch.
+  Object? komensScreen;
+
+  /// Closes the Komens screen's open post or message (the phone's Back);
+  /// null when none is open.
+  void Function()? komensCloseDetail;
+
   // -- planner UI memory ------------------------------------------------------
   String? plannerTerm;
   bool plannerShowAllPicks = false;
@@ -1452,6 +1464,9 @@ class AppState {
       save({'language': (lang == 'cs' || lang == 'en') ? lang : 'cs'});
 
   bool get densityCompact => get('compact_density', false) == true;
+
+  /// The phone bottom bar's screens (before More), from `narrow_tabs`.
+  List<String> get barTabs => barTabsFrom(get('narrow_tabs'));
 
   // -- data accessors -----------------------------------------------------------------
   String get updatedLabel {

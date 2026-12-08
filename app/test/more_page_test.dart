@@ -13,8 +13,9 @@ void main() {
     test('desktopOrNonAndroidHasFourEntries', () {
       final page = MorePage(onOpen: (_) {}, isAndroid: false);
       final items = page.visibleEntries();
-      expect(items.length, 3);
+      expect(items.length, 4);
       expect(items.map((e) => e.$1).toList(), [
+        'komens',
         'absences',
         'activity',
         'settings',
@@ -24,16 +25,17 @@ void main() {
     test('androidInsertsAlarmEntryBeforeSettings', () {
       final page = MorePage(onOpen: (_) {}, isAndroid: true);
       final items = page.visibleEntries();
-      expect(items.length, 4);
+      expect(items.length, 5);
       expect(items.map((e) => e.$1).toList(), [
+        'komens',
         'absences',
         'activity',
         'alarm',
         'settings',
       ]);
-      expect(items[2].$1, 'alarm');
-      expect(items[2].$2, Icons.alarm);
-      expect(items[2].$3, 'sec_alarm');
+      expect(items[3].$1, 'alarm');
+      expect(items[3].$2, Icons.alarm);
+      expect(items[3].$3, 'sec_alarm');
     });
 
     test('openMoreRouteAlarmOpensSettingsInAlarmSection', () {

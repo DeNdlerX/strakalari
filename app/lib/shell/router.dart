@@ -8,6 +8,7 @@ import '../controllers/app_state.dart';
 import '../features/absences/absences_live.dart';
 import '../features/absences/limits_page.dart';
 import '../features/activity/activity_live.dart';
+import '../features/komens/komens_live.dart';
 import '../features/lunches/lunches_live.dart';
 import '../features/marks/marks_live.dart';
 import '../features/more.dart';
@@ -19,10 +20,11 @@ import '../features/wizard/wizard_live.dart';
 import '../shell/scaffold.dart';
 import '../widgets/account_switcher.dart';
 
-/// The seven rail routes, in rail order.
+/// The eight rail routes, in rail order.
 const List<String> shellRoutes = [
   'today',
   'timetable',
+  'komens',
   'absences',
   'marks',
   'lunches',
@@ -30,7 +32,7 @@ const List<String> shellRoutes = [
   'settings',
 ];
 
-/// Narrow (phone portrait) bottom-bar tabs.
+/// Narrow (phone portrait) bottom-bar tabs, default layout.
 const List<String> narrowTabs = [
   'today',
   'timetable',
@@ -39,12 +41,50 @@ const List<String> narrowTabs = [
   'more',
 ];
 
-/// Narrow-layout screens accessed from the More page.
+/// Narrow-layout screens accessed from the More page, default layout.
 const List<String> moreRoutes = [
+  'komens',
   'absences',
   'activity',
   'settings',
 ];
+
+/// Screens the user can put in the phone's bottom bar (rail order).
+/// Settings always stays under More.
+const List<String> barChoices = [
+  'today',
+  'timetable',
+  'komens',
+  'absences',
+  'marks',
+  'lunches',
+  'activity',
+];
+
+/// How many screens fit the bottom bar next to More.
+const int maxBarTabs = 4;
+
+/// The bar screens from the `narrow_tabs` setting: known, unique, in rail
+/// order, at most [maxBarTabs]; anything unusable means the default bar.
+List<String> barTabsFrom(Object? raw) {
+  final picked = raw is List ? raw.map((e) => '$e').toSet() : <String>{};
+  final tabs = [
+    for (final r in barChoices)
+      if (picked.contains(r)) r,
+  ];
+  if (tabs.isEmpty) return narrowTabs.where((r) => r != 'more').toList();
+  return tabs.take(maxBarTabs).toList();
+}
+
+/// Bottom-bar tabs for [bar]: the chosen screens, then More.
+List<String> narrowTabsFor(List<String> bar) => [...bar, 'more'];
+
+/// More-page screens for [bar]: every other screen, then Settings.
+List<String> moreRoutesFor(List<String> bar) => [
+      for (final r in barChoices)
+        if (!bar.contains(r)) r,
+      'settings',
+    ];
 
 /// Location for [route] (`today` → `/today`).
 String routeLocation(String route) => '/$route';
@@ -80,6 +120,7 @@ GoRoute _route(String name) => GoRoute(
         final Widget body = switch (name) {
           'today' => LiveTodayView(narrow: narrow),
           'timetable' => LiveTimetableView(narrow: narrow),
+          'komens' => LiveKomensView(narrow: narrow),
           'absences' => LiveAbsencesView(narrow: narrow),
           'marks' => LiveMarksView(narrow: narrow),
           'lunches' => LiveLunchesView(narrow: narrow),
@@ -94,6 +135,7 @@ GoRoute _route(String name) => GoRoute(
                     ? appState.accountSummary(activeId)
                     : ('', '');
                 return MorePage(
+                  routes: moreRoutesFor(appState.barTabs),
                   tokens: appState.appTokens,
                   isAndroid: mobilePlatform() == 'android',
                   activeAccountLabel:
