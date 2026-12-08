@@ -114,7 +114,7 @@ void main() {
 
       expect(storeCfg['automation_paused'], isFalse);
       expect(classicAfter['automation_paused'], isTrue);
-    });
+    }, skip: !Platform.isWindows ? 'legacyDesktopDataDir is Windows-only' : false);
   });
 
   group('HTTP & cookie host hardening', () {
