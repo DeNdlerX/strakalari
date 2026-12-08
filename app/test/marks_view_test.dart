@@ -548,4 +548,46 @@ void main() {
       expect(find.text(Strings.get('marks_bands').toUpperCase()), findsOneWidget);
     });
   });
+
+  testWidgets('phone subject detail opens at its top and the list keeps its place',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final state = createState(grades: {
+      for (var i = 0; i < 12; i++)
+        'Predmet ${String.fromCharCode(65 + i)}': [
+          for (var d = 1; d <= 6; d++)
+            {'Grade': '${1 + d % 3}', 'Weight': 5, 'Date': '0$d.10.2026'},
+        ],
+    });
+    final controller = marksControllerFor(state);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MarksView(
+          controller: controller,
+          tokens: AppTokens.dark(),
+          narrow: true,
+        ),
+      ),
+    ));
+    await tester.pump();
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    final listOffset = position().pixels;
+    expect(listOffset, greaterThan(0));
+
+    // Opening a subject from far down the list starts at the detail's top.
+    controller.selectSubject('Predmet K');
+    await tester.pumpAndSettle();
+    expect(position().pixels, 0);
+
+    // Closing it returns to the same place in the list.
+    controller.selectSubject(null);
+    await tester.pumpAndSettle();
+    expect(position().pixels, listOffset);
+  });
 }

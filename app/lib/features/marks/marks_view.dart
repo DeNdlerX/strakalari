@@ -109,6 +109,11 @@ final hasGrades = c.grades.isNotEmpty;
       }
       blocks.add(const SizedBox(height: 24));
       return ListView(
+        // The list and a subject's detail scroll on their own: the detail
+        // opens at its top, and the list keeps its place for the way back.
+        key: selected == null
+            ? const PageStorageKey('marks_phone_list')
+            : ValueKey('marks_phone_detail:${selected.name}'),
         padding: EdgeInsets.zero,
         children: [
           for (var i = 0; i < blocks.length; i++) ...[
