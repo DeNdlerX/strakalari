@@ -229,7 +229,7 @@ begin
         the matching files (never folders). }
       DelTree(AppDir + '\*.corrupt-*', False, True, False);
       DelTree(AppDir + '\*.bak', False, True, False);
-      DelTree(AppDir + '\*.tmp', False, True, False);
+      DelTree(AppDir + '\*.tmp*', False, True, False);
       DelTree(AppDir + '\*.lock', False, True, False);
       { Per-account data folders owned by the app. }
       DelTree(AppDir + '\accounts', True, True, True);

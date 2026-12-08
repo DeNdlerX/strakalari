@@ -1,6 +1,7 @@
 // Application entry points: interactive UI and headless Android background worker.
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,10 +58,18 @@ Future<void> _main(List<String> args, {ConsoleLog? consoleLog}) async {
   );
   if (consoleLog != null) {
     final rootDir = ctx.rootDir ?? getUserDataDir();
+    Set<String> cachedSecrets = const {};
+    DateTime? secretsAt;
     consoleLog.scrubber = (line) {
       final base = scrubConsoleLine(line);
       try {
-        return redactValues(base, allAccountSensitiveValues(rootDir: rootDir));
+        final now = clock.now();
+        if (secretsAt == null ||
+            now.difference(secretsAt!) > const Duration(seconds: 30)) {
+          cachedSecrets = allAccountSensitiveValues(rootDir: rootDir);
+          secretsAt = now;
+        }
+        return redactValues(base, cachedSecrets);
       } catch (_) {
         return base;
       }

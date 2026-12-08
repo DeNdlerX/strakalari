@@ -42,7 +42,7 @@ ShellLayout layoutForSize(double width, double height) {
 }
 
 /// Where the phone's Back button leads: a More screen -> More,
-/// anything else -> Today; null on Today or while the wizard is shown
+/// anything else -> [home]; null on [home] or while the wizard is shown
 /// (Back leaves the app). Sub-routes under Absences (`absences/plan` and
 /// `absences/limits`) return to their sanitized [from] origin, or `absences`.
 /// Port of `back_target()`.
@@ -52,12 +52,15 @@ String? backTarget({
   required bool wizardShown,
   String? from,
   List<String> more = moreRoutes,
+  String home = 'today',
 }) {
-  if (route == 'today' || wizardShown) return null;
+  if (wizardShown) return null;
   if (route == 'absences/plan' || route == 'absences/limits') {
     return sanitizeBackOrigin(from) ?? 'absences';
   }
-  return (more.contains(route) && narrow) ? 'more' : 'today';
+  if (narrow && more.contains(route)) return 'more';
+  if (route == home) return null;
+  return home;
 }
 
 /// The phone screen's own sub-page Back closes first ("" = none).
@@ -130,6 +133,7 @@ class ShellBackScope extends ConsumerWidget {
       wizardShown: appState.wizardShown,
       from: from,
       more: moreRoutesFor(appState.barTabs),
+      home: homeRouteFor(appState.barTabs),
     );
     return PopScope(
       canPop: subpage.isEmpty && target == null,
@@ -169,6 +173,7 @@ void _stepBackOnPhone(
         wizardShown: state.wizardShown,
         from: from,
         more: moreRoutesFor(state.barTabs),
+        home: homeRouteFor(state.barTabs),
       );
   if (dest != null) {
     context.go(routeLocation(dest));

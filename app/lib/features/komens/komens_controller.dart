@@ -53,7 +53,11 @@ class KomensController extends ChangeNotifier {
   core.KomensDetail? message;
   bool openLoading = false;
   String openError = '';
-  bool confirming = false;
+  String? _confirmingId;
+  core.KomensMessage? _openListedMessage;
+  core.NoticeboardPost? _openListedPost;
+
+  bool get confirming => _confirmingId != null && _confirmingId == message?.id;
 
   /// The attachment being downloaded.
   String? downloading;
@@ -125,16 +129,18 @@ class KomensController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadInbox() async {
+  Future<void> loadInbox({int? limit}) async {
     if (messagesLoading) return;
+    final requestedLimit = limit ?? inboxLimit;
     messagesLoading = true;
     messagesError = '';
     _emit();
     try {
-      final folder = await source.inbox(period, inboxLimit);
+      final folder = await source.inbox(period, requestedLimit);
       if (folder == null) {
         messagesError = Strings.get('session_busy');
       } else {
+        inboxLimit = requestedLimit;
         messages = folder.messages;
         messagesHasMore = folder.hasMore;
       }
@@ -152,13 +158,13 @@ class KomensController extends ChangeNotifier {
     period = next;
     inboxLimit = komensPageSize;
     messages = null;
+    messagesHasMore = false;
     await loadInbox();
   }
 
   Future<void> loadMore() async {
     if (!messagesHasMore || messagesLoading) return;
-    inboxLimit += komensPageSize;
-    await loadInbox();
+    await loadInbox(limit: inboxLimit + komensPageSize);
   }
 
   /// Opens a noticeboard post: shown from the list at once, then with its
@@ -166,6 +172,8 @@ class KomensController extends ChangeNotifier {
   Future<void> openBoardPost(core.NoticeboardPost listed) async {
     openId = listed.id;
     openTab = KomensTab.board;
+    _openListedPost = listed;
+    _openListedMessage = null;
     post = listed;
     message = null;
     openError = '';
@@ -173,7 +181,7 @@ class KomensController extends ChangeNotifier {
     _emit();
     try {
       final full = await source.openPost(listed.id);
-      if (openId != listed.id) return;
+      if (openId != listed.id || openTab != KomensTab.board) return;
       if (full != null) {
         post = full;
         _markPostRead(listed.id);
@@ -182,7 +190,7 @@ class KomensController extends ChangeNotifier {
       // The list's copy stays readable; only its links' addresses are missing.
       debugPrint('Warning: Komens post ${listed.id} failed: $e');
     } finally {
-      if (openId == listed.id) {
+      if (openId == listed.id && openTab == KomensTab.board) {
         openLoading = false;
         _emit();
       }
@@ -193,6 +201,8 @@ class KomensController extends ChangeNotifier {
   Future<void> openInboxMessage(core.KomensMessage listed) async {
     openId = listed.id;
     openTab = KomensTab.inbox;
+    _openListedMessage = listed;
+    _openListedPost = null;
     post = null;
     message = null;
     openError = '';
@@ -200,7 +210,7 @@ class KomensController extends ChangeNotifier {
     _emit();
     try {
       final detail = await source.openMessage(listed.id);
-      if (openId != listed.id) return;
+      if (openId != listed.id || openTab != KomensTab.inbox) return;
       if (detail == null) {
         openError = Strings.get('session_busy');
       } else {
@@ -208,13 +218,24 @@ class KomensController extends ChangeNotifier {
         _markMessageRead(listed.id);
       }
     } catch (e) {
-      if (openId == listed.id) openError = Strings.get('komens_load_failed');
+      if (openId == listed.id && openTab == KomensTab.inbox) {
+        openError = Strings.get('komens_load_failed');
+      }
       debugPrint('Warning: Komens message ${listed.id} failed: $e');
     } finally {
-      if (openId == listed.id) {
+      if (openId == listed.id && openTab == KomensTab.inbox) {
         openLoading = false;
         _emit();
       }
+    }
+  }
+
+  /// Retries loading the currently open post or message after an error.
+  Future<void> retryOpen() async {
+    if (openTab == KomensTab.inbox && _openListedMessage != null) {
+      await openInboxMessage(_openListedMessage!);
+    } else if (openTab == KomensTab.board && _openListedPost != null) {
+      await openBoardPost(_openListedPost!);
     }
   }
 
@@ -222,18 +243,21 @@ class KomensController extends ChangeNotifier {
     if (openId == null) return;
     openId = null;
     openTab = null;
+    _openListedMessage = null;
+    _openListedPost = null;
     post = null;
     message = null;
     openError = '';
     openLoading = false;
-    confirming = false;
     _emit();
   }
 
   Future<void> confirmOpen() async {
     final open = message;
-    if (open == null || !open.needsConfirmation || confirming) return;
-    confirming = true;
+    if (open == null || !open.needsConfirmation || _confirmingId == open.id) {
+      return;
+    }
+    _confirmingId = open.id;
     _emit();
     try {
       final ok = await source.confirm(open.id);
@@ -263,7 +287,7 @@ class KomensController extends ChangeNotifier {
       notice = Strings.get('komens_confirm_failed');
       debugPrint('Warning: Komens confirm ${open.id} failed: $e');
     } finally {
-      confirming = false;
+      if (_confirmingId == open.id) _confirmingId = null;
       _emit();
     }
   }

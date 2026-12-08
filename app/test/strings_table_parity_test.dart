@@ -88,6 +88,13 @@ void main() {
       expect(Strings.hasKey('activity_title'), isTrue);
       expect(Strings.hasKey('planner_title'), isTrue);
       expect(Strings.allKeys.length, greaterThanOrEqualTo(790));
+      final saved = Strings.lang;
+      addTearDown(() => Strings.lang = saved);
+      // 'theme' labels a Bakaláři lesson topic in timetable details, not dark/light mode.
+      Strings.lang = 'cs';
+      expect(Strings.get('theme'), 'Téma');
+      Strings.lang = 'en';
+      expect(Strings.get('theme'), 'Topic');
     });
   
     // Checkpoint B BR-M3: Python format specs must not be printed raw.

@@ -9,11 +9,17 @@ extension KomensAccess on AppState {
   /// refresh or a submit (here or in the tray). Null when one is running.
   Future<T?> withBakalariClient<T extends Object>(
       Future<T> Function(BakalariClient client) job) async {
+    final accId = activeAccountId;
     final dir = activeAccountDir;
     if (dir != null) await ensureWarmedFn(dir);
+    if (activeAccountId != accId) return null;
     T? result;
     await withSessionLockAsync((held) async {
-      if (!held || checkDegradedMigratedElsewhere()) return;
+      if (!held ||
+          activeAccountId != accId ||
+          checkDegradedMigratedElsewhere()) {
+        return;
+      }
       final app = buildAppForAccount(onLog: coreLog, dataDir: dir);
       try {
         final client = app.bakalariClient;

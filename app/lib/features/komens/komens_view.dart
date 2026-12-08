@@ -151,7 +151,10 @@ class KomensView extends StatelessWidget {
       final state = _state(posts == null, c.postsLoading, c.postsError);
       if (state != null) return [state];
       if (posts!.isEmpty) {
-        return [w.EmptyState(text: Strings.get('komens_board_empty'), tok: t)];
+        return [
+          if (c.postsError.isNotEmpty) _inlineError(c.postsError),
+          w.EmptyState(text: Strings.get('komens_board_empty'), tok: t),
+        ];
       }
       return [
         if (c.postsError.isNotEmpty) _inlineError(c.postsError),
@@ -397,6 +400,11 @@ class KomensView extends StatelessWidget {
         w.EmptyState(
           text: c.openError,
           tok: t,
+          action: w.GhostButton(
+            label: Strings.get('komens_retry'),
+            tok: t,
+            onPressed: c.retryOpen,
+          ),
         ),
       if (title.isNotEmpty || text.isNotEmpty)
         w.AppCard(

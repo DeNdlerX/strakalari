@@ -176,12 +176,44 @@ final RegExp _tagStrip = RegExp(
   caseSensitive: false,
 );
 
+(String, Map<String, String>)? _extractJsonRecommendation(Object? parsed) {
+  if (parsed is! Map) return null;
+  final picks = parsed['picks'];
+  if (picks is List) {
+    final recommended = <String, String>{};
+    final notes = <String>[];
+    for (final item in picks) {
+      if (item is! Map) continue;
+      final day = '${item['day'] ?? ''}'.trim();
+      final mealId = '${item['meal_id'] ?? item['mealId'] ?? ''}'.trim();
+      final reason = '${item['reason'] ?? ''}'.trim();
+      if (day.isNotEmpty && mealId.isNotEmpty) {
+        recommended[day] = mealId;
+        if (reason.isNotEmpty) notes.add('• $day: $reason');
+      }
+    }
+    if (recommended.isNotEmpty) {
+      return (notes.join('\n'), recommended);
+    }
+    return null;
+  }
+  final flat = <String, String>{};
+  for (final e in parsed.entries) {
+    if (e.value is String) flat['${e.key}'] = e.value as String;
+  }
+  if (flat.isNotEmpty) {
+    return ('', flat);
+  }
+  return null;
+}
+
 /// Extracts (cleanText, {date: mealId}) from a Gemini reply.
 ///
 /// Accepts both structured JSON (`{"picks": [{"day": ..., "meal_id": ..., "reason": ...}]}`
 /// or flat `{"DD.MM.YYYY": "meal_id"}`) and legacy fenced ```json blocks.
 (String, Map<String, String>) parseRecommendationResponse(String text) {
   var recommended = <String, String>{};
+  var structuredNotes = '';
   // Strip elements that must never come from a model reply (scripts,
   // frames, embeds, images, forms) before the text is rendered.
   final stripped = text.replaceAll(_tagStrip, '');
@@ -190,34 +222,8 @@ final RegExp _tagStrip = RegExp(
   // Structured JSON output (from responseMimeType: application/json).
   if (trimmed.startsWith('{')) {
     try {
-      final parsed = json.decode(trimmed);
-      if (parsed is Map) {
-        final picks = parsed['picks'];
-        if (picks is List) {
-          final notes = <String>[];
-          for (final item in picks) {
-            if (item is! Map) continue;
-            final day = '${item['day'] ?? ''}'.trim();
-            final mealId = '${item['meal_id'] ?? item['mealId'] ?? ''}'.trim();
-            final reason = '${item['reason'] ?? ''}'.trim();
-            if (day.isNotEmpty && mealId.isNotEmpty) {
-              recommended[day] = mealId;
-              if (reason.isNotEmpty) notes.add('• $day: $reason');
-            }
-          }
-          if (recommended.isNotEmpty) {
-            return (notes.join('\n'), recommended);
-          }
-        } else {
-          final flat = <String, String>{};
-          for (final e in parsed.entries) {
-            if (e.value is String) flat['${e.key}'] = e.value as String;
-          }
-          if (flat.isNotEmpty) {
-            return ('', flat);
-          }
-        }
-      }
+      final extracted = _extractJsonRecommendation(json.decode(trimmed));
+      if (extracted != null) return extracted;
     } catch (_) {
       // Fall through to fenced-JSON extraction below.
     }
@@ -228,7 +234,11 @@ final RegExp _tagStrip = RegExp(
   if (first != null) {
     try {
       final parsed = json.decode(first.group(1)!);
-      if (parsed is Map) {
+      final extracted = _extractJsonRecommendation(parsed);
+      if (extracted != null) {
+        structuredNotes = extracted.$1;
+        recommended = extracted.$2;
+      } else if (parsed is Map) {
         recommended = {
           for (final e in parsed.entries) '${e.key}': '${e.value}'
         };
@@ -243,6 +253,12 @@ final RegExp _tagStrip = RegExp(
         .allMatches(stripped)) {
       try {
         final parsed = json.decode(block.group(1)!);
+        final extracted = _extractJsonRecommendation(parsed);
+        if (extracted != null) {
+          structuredNotes = extracted.$1;
+          recommended = extracted.$2;
+          break;
+        }
         if (parsed is Map) {
           recommended = {
             for (final e in parsed.entries) '${e.key}': '${e.value}'
@@ -254,8 +270,11 @@ final RegExp _tagStrip = RegExp(
       }
     }
   }
-  final clean =
+  final prose =
       stripped.split('```json').first.trim().replaceAll('\n', '<br>');
+  final clean = prose.isNotEmpty
+      ? prose
+      : structuredNotes.replaceAll('\n', '<br>');
   return (clean, recommended);
 }
 

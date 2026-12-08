@@ -350,6 +350,17 @@ void main() {
       expect(prompt, contains('houby, játra'));
       expect(prompt, contains('Soup: Frankfurtská(01 )'));
     });
+
+    test('fenced json with picks array parses picks and reasons', () {
+      const reply = '''
+```json
+{"picks": [{"day": "16.09.2026", "meal_id": "a&1&0", "reason": "Chicken"}]}
+```''';
+      final (clean, orders) = parseRecommendationResponse(reply);
+      expect(orders, {'16.09.2026': 'a&1&0'});
+      expect(clean, contains('16.09.2026'));
+      expect(clean, contains('Chicken'));
+    });
   });
 
   group('language', () {

@@ -19,6 +19,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.AlarmClock;
 import android.provider.Settings;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
+import javax.crypto.BadPaddingException;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.spec.GCMParameterSpec;
@@ -307,8 +309,13 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
                 case "keystoreUnwrap":
                     try {
                         result.success(keystoreUnwrap(bytesArg(call, "blob")));
-                    } catch (IllegalArgumentException e) {
-                        result.error("BAD_BLOB", e.getMessage(), null);
+                    } catch (KeyPermanentlyInvalidatedException e) {
+                        keystoreDeleteAlias();
+                        result.error("BAD_BLOB", e.toString(), null);
+                    } catch (IllegalArgumentException | BadPaddingException e) {
+                        // BadPaddingException covers AEADBadTagException (corrupted
+                        // ciphertext or mismatched keystore key).
+                        result.error("BAD_BLOB", e.toString(), null);
                     } catch (Exception e) {
                         result.error("UNWRAP_FAILED", e.toString(), null);
                     }
@@ -709,6 +716,11 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
         Context ctx = requireContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         Map<String, Object> out = new HashMap<>();
+        if (mgr == null) {
+            out.put("placed", false);
+            out.put("canPin", false);
+            return out;
+        }
         out.put("placed", mgr.getAppWidgetIds(widgetProvider(ctx, kind)).length > 0);
         out.put("canPin", Build.VERSION.SDK_INT >= 26 && mgr.isRequestPinAppWidgetSupported());
         return out;
@@ -730,7 +742,7 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
         }
         Context ctx = requireContext();
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
-        if (!mgr.isRequestPinAppWidgetSupported()) {
+        if (mgr == null || !mgr.isRequestPinAppWidgetSupported()) {
             return false;
         }
         Bundle extras = null;
@@ -769,6 +781,18 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
     // AES/GCM/NoPadding, a 12-byte IV prefix. The key never leaves the
     // secure hardware and is lost when the app is uninstalled (then the
     // Dart side quarantines the wrapped blob and starts over, like Python).
+
+    private void keystoreDeleteAlias() {
+        try {
+            KeyStore keystore = KeyStore.getInstance("AndroidKeyStore");
+            keystore.load(null);
+            if (keystore.containsAlias(KEYSTORE_ALIAS)) {
+                keystore.deleteEntry(KEYSTORE_ALIAS);
+            }
+        } catch (Exception ignored) {
+            // Best-effort cleanup before regenerating the hardware key.
+        }
+    }
 
     private javax.crypto.SecretKey keystoreKey() throws Exception {
         KeyStore keystore = KeyStore.getInstance("AndroidKeyStore");

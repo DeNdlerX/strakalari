@@ -1015,6 +1015,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
   late final FocusNode _searchFocus;
   late final ScrollController _listScrollCtrl;
   late final Map<String, Map<String, Object?>> _presetLookup;
+  late String _pinnedGroup;
   String _query = '';
 
   @override
@@ -1024,6 +1025,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
     _searchFocus = FocusNode();
     _listScrollCtrl = ScrollController();
     _presetLookup = core.allPresets();
+    _pinnedGroup = widget.controller.selectedSchoolGroup();
   }
 
   @override
@@ -1036,6 +1038,7 @@ class _SchoolPickerState extends State<_SchoolPicker> {
 
   void _clearSearch() {
     _searchCtrl.clear();
+    _pinnedGroup = widget.controller.selectedSchoolGroup();
     if (_query.isNotEmpty) {
       setState(() => _query = '');
     }
@@ -1061,13 +1064,13 @@ class _SchoolPickerState extends State<_SchoolPicker> {
           )
         : const <core.SchoolGroup>[];
 
-    // When returning to a long unfiltered list, surface the already-selected
-    // school at the top so the user immediately sees their choice.
+    // When returning to a long unfiltered list, surface the previously selected
+    // school at the top without yanking a freshly tapped school off-screen.
     if (queryTrimmed.isEmpty &&
         filtered.length > _virtualizeThreshold &&
-        selectedGroup.isNotEmpty &&
-        selectedGroup != core.customId) {
-      final idx = filtered.indexWhere((g) => g.name == selectedGroup);
+        _pinnedGroup.isNotEmpty &&
+        _pinnedGroup != core.customId) {
+      final idx = filtered.indexWhere((g) => g.name == _pinnedGroup);
       if (idx > 0) {
         filtered = [
           filtered[idx],

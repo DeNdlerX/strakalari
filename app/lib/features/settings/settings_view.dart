@@ -10,7 +10,8 @@ import 'package:app/features/settings/wakeup_card.dart';
 import 'package:app/features/common/app_tokens.dart';
 import 'package:app/features/common/open_url.dart';
 import 'package:app/platform/scheduler_jobs.dart' show checkIntervalMinutes;
-import 'package:app/shell/router.dart' show barChoices, barTabsFrom, maxBarTabs;
+import 'package:app/shell/router.dart'
+    show barChoices, barTabsFrom, defaultBarTabs, maxBarTabs;
 import 'package:app/widgets/account_switcher.dart'
     show
         accountInitial,

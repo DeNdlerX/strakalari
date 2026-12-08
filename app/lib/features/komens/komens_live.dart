@@ -1,6 +1,8 @@
 // Bridges [AppState] (Riverpod) to [KomensController] / [KomensView].
+import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,53 +16,177 @@ import '../common/open_url.dart';
 import 'komens_controller.dart';
 import 'komens_view.dart';
 
+/// Reserved Windows device names that must never be used as a file basename.
+final RegExp _reservedWindowsName = RegExp(
+  r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)',
+  caseSensitive: false,
+);
+
+/// Extensions safe to hand directly to the desktop OS launcher without risk
+/// of executing an untrusted attachment. Anything else is revealed in its
+/// containing folder instead of launched.
+const Set<String> safeDesktopAttachmentExtensions = {
+  'pdf',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'svg',
+  'txt',
+  'csv',
+  'rtf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'ppt',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+  'mp3',
+  'wav',
+  'm4a',
+  'ogg',
+  'mp4',
+  'mov',
+  'webm',
+  'zip',
+  '7z',
+  'rar',
+  'ics',
+  'epub',
+};
+
+/// Sanitizes an untrusted attachment filename into a single safe basename
+/// that cannot traverse directories on Windows, macOS, or Linux.
+String sanitizeAttachmentName(String raw) {
+  // Replace path separators (both / and \), control chars, and invalid
+  // Windows filename characters.
+  var name = raw.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_');
+  // Prevent any parent-directory dots from surviving inside the filename.
+  name = name.replaceAll(RegExp(r'\.{2,}'), '_');
+  // Strip leading/trailing dots and whitespace (prevents ".", "..", hidden
+  // dotfiles, and Windows trailing-dot/space quirks).
+  name = name.replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
+  if (name.isEmpty) return 'priloha';
+  if (_reservedWindowsName.hasMatch(name)) {
+    name = '_$name';
+  }
+  return name;
+}
+
+/// True when [fileName] has an allowlisted non-executable document/media
+/// extension safe for direct desktop opening.
+bool isSafeDesktopAttachment(String fileName) {
+  final dot = fileName.lastIndexOf('.');
+  if (dot <= 0 || dot == fileName.length - 1) return false;
+  final ext = fileName.substring(dot + 1).toLowerCase();
+  return safeDesktopAttachmentExtensions.contains(ext);
+}
+
+/// Best-effort cleanup of old Komens attachment temp folders (> 24 h).
+Future<void> _pruneOldAttachments(Directory root) async {
+  try {
+    final cutoff = clock.now().subtract(const Duration(hours: 24));
+    await for (final entity in root.list(followLinks: false)) {
+      try {
+        final stat = await entity.stat();
+        if (stat.modified.isBefore(cutoff)) {
+          await entity.delete(recursive: true);
+        }
+      } catch (_) {
+        // Ignore locked/in-use temp files.
+      }
+    }
+  } catch (_) {
+    // Temp cleanup is best-effort only.
+  }
+}
+
 /// [KomensSource] over this account's Bakaláři session.
 class LiveKomensSource implements KomensSource {
   final AppState state;
+  Future<void> _queue = Future<void>.value();
   LiveKomensSource(this.state);
+
+  /// Serializes UI requests within Komens so switching tabs or tapping
+  /// another message does not self-collide on `withSessionLockAsync`, while
+  /// still failing fast when a background refresh or submit holds the lock.
+  Future<T?> _serialized<T>(Future<T?> Function() fn) {
+    final prev = _queue;
+    final done = Completer<void>();
+    _queue = done.future;
+    return prev.catchError((_) {}).then((_) async {
+      try {
+        return await fn();
+      } finally {
+        if (!done.isCompleted) done.complete();
+      }
+    });
+  }
 
   @override
   Future<core.NoticeboardFolder?> board() =>
-      state.withBakalariClient((c) => c.fetchNoticeboard());
+      _serialized(() => state.withBakalariClient((c) => c.fetchNoticeboard()));
 
   @override
-  Future<core.NoticeboardPost?> openPost(String id) =>
-      state.withBakalariClient((c) => c.openNoticeboardPost(id));
+  Future<core.NoticeboardPost?> openPost(String id) => _serialized(
+      () => state.withBakalariClient((c) => c.openNoticeboardPost(id)));
 
   @override
   Future<core.KomensFolder?> inbox(core.KomensPeriod period, int limit) =>
-      state.withBakalariClient(
-          (c) => c.fetchKomensInbox(period: period, limit: limit));
+      _serialized(() => state.withBakalariClient(
+          (c) => c.fetchKomensInbox(period: period, limit: limit)));
 
   @override
-  Future<core.KomensDetail?> openMessage(String id) =>
-      state.withBakalariClient((c) => c.openKomensMessage(id));
+  Future<core.KomensDetail?> openMessage(String id) => _serialized(
+      () => state.withBakalariClient((c) => c.openKomensMessage(id)));
 
   @override
   Future<bool?> confirm(String id) =>
-      state.withBakalariClient((c) => c.confirmKomens(id));
+      _serialized(() => state.withBakalariClient((c) => c.confirmKomens(id)));
 
   @override
   Future<bool?> openAttachment(core.KomensAttachment file) async {
-    final bytes = await state
-        .withBakalariClient((c) => c.downloadKomensAttachment(file));
+    final bytes = await _serialized(() => state
+        .withBakalariClient((c) => c.downloadKomensAttachment(file)));
     if (bytes == null) return null;
     final tmp = await getTemporaryDirectory();
-    final dir = Directory('${tmp.path}${Platform.pathSeparator}komens')
-      ..createSync(recursive: true);
-    var name = file.name.replaceAll(RegExp(r'[\/:*?"<>|\x00-\x1f]'), '_');
-    if (name.trim().isEmpty) name = 'priloha';
-    final saved = File('${dir.path}${Platform.pathSeparator}$name')
-      ..writeAsBytesSync(bytes, flush: true);
+    final rootDir = Directory('${tmp.path}${Platform.pathSeparator}komens');
+    await rootDir.create(recursive: true);
+    unawaited(_pruneOldAttachments(rootDir));
+    final safeId = sanitizeAttachmentName(file.id);
+    final uniqueTag = clock.now().microsecondsSinceEpoch.toRadixString(36);
+    final dir = Directory(
+        '${rootDir.path}${Platform.pathSeparator}${safeId}_$uniqueTag');
+    await dir.create(recursive: true);
+    final name = sanitizeAttachmentName(file.name);
+    final saved = File('${dir.path}${Platform.pathSeparator}$name');
+    final resolvedDir = await dir.resolveSymbolicLinks();
+    final parentResolved = await saved.parent.resolveSymbolicLinks();
+    if (parentResolved != resolvedDir) {
+      throw StateError('Refused attachment path outside temp directory');
+    }
+    await saved.writeAsBytes(bytes, flush: true);
     if (Platform.isAndroid || Platform.isIOS) {
       await SharePlus.instance.share(ShareParams(files: [XFile(saved.path)]));
       return true;
     }
+    final safeOpen = isSafeDesktopAttachment(name);
     final (exe, args) = Platform.isWindows
-        ? ('explorer', [saved.path])
+        ? safeOpen
+            ? ('explorer', [saved.path])
+            : ('explorer', ['/select,${saved.path}'])
         : Platform.isMacOS
-            ? ('open', [saved.path])
-            : ('xdg-open', [saved.path]);
+            ? safeOpen
+                ? ('open', [saved.path])
+                : ('open', ['-R', saved.path])
+            : safeOpen
+                ? ('xdg-open', [saved.path])
+                : ('xdg-open', [dir.path]);
     // explorer.exe reports 1 even when it opened the file.
     final r = await Process.run(exe, args);
     return Platform.isWindows || r.exitCode == 0;
@@ -90,6 +216,7 @@ class _LiveKomensViewState extends ConsumerState<LiveKomensView> {
     }
     final c = KomensController(LiveKomensSource(s));
     s.komensScreen = c;
+    s.komensDispose = c.dispose;
     _attach(s, c);
     // Not in this build: loading notifies its listeners.
     Future.microtask(c.ensureLoaded);
@@ -102,6 +229,22 @@ class _LiveKomensViewState extends ConsumerState<LiveKomensView> {
     _state = s;
     c.addListener(_onChange);
     _syncBack(inBuild: true);
+  }
+
+  void _detach({bool inBuild = false}) {
+    if (_controller == null) return;
+    _controller?.removeListener(_onChange);
+    _controller = null;
+    final s = _state;
+    _state = null;
+    if (s != null && s.komensCloseDetail != null) {
+      s.komensCloseDetail = null;
+      if (inBuild) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => s.onChanged());
+      } else {
+        s.onChanged();
+      }
+    }
   }
 
   /// Tells the shell's Back handling whether a post or message is open.
@@ -142,6 +285,7 @@ class _LiveKomensViewState extends ConsumerState<LiveKomensView> {
     final s = ref.watch(appStateProvider);
     final tok = s.appTokens;
     if (!s.komensAvailable) {
+      _detach(inBuild: true);
       return ListView(
         padding: EdgeInsets.zero,
         children: [

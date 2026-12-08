@@ -1078,6 +1078,8 @@ Future<void> _autoPhases(
         emit('auto_excuses_sent', {'n': result.excusesSent});
       }
       if (app is Strakalari && app.lastExcuseCircuitTripped) {
+        result.automationPaused = true;
+        wantsLunchOrder = wantsLunchCancel = false;
         throw AutomationError(t('auto_excuse_circuit_open'));
       }
       if (result.excusesFailed > 0) {
@@ -1126,6 +1128,8 @@ Future<void> _autoLunch(
   List<String> handled = <String>[];
   if (autoOrder) {
     emit('auto_lunch_log');
+  }
+  if (autoOrder || autoCancel) {
     try {
       final raw = loadDataCache(dataDir: dataDir)[handledKey];
       handled = raw is List ? [for (final h in raw) '$h'] : <String>[];
@@ -1361,6 +1365,17 @@ Future<void> _autoLunch(
         // The handled list is a hint; never fail a refresh on it.
         // ignore: avoid_print
         print('Warning: could not update $handledKey: $e');
+      }
+    } else if (cancelledNow.isNotEmpty && handled.isNotEmpty) {
+      // Even when auto-order is off (e.g. strava_auto_unorder_all or confirm
+      // mode with auto-cancel), strip auto-cancelled days from handled so
+      // turning auto-order back on later can order them again.
+      final filtered = [
+        for (final d in handled)
+          if (!cancelledNow.contains(canonicalDayKey(d))) d,
+      ];
+      if (filtered.length != handled.length) {
+        fresh[handledKey] = filtered;
       }
     }
   }

@@ -3,6 +3,7 @@
 import 'package:app/controllers/app_state.dart';
 import 'package:app/features/common/app_tokens.dart';
 import 'package:app/features/komens/komens_controller.dart';
+import 'package:app/features/komens/komens_live.dart';
 import 'package:app/features/komens/komens_view.dart';
 import 'package:app/l10n/strings.dart';
 import 'package:app/shell/scaffold.dart' show closeSubpage, subpageOpen;
@@ -38,6 +39,7 @@ core.KomensMessage message(String id,
 class FakeSource implements KomensSource {
   List<core.NoticeboardPost> posts = [post('2', read: false), post('1')];
   List<core.KomensMessage> messages = [message('7', read: false, confirm: true)];
+  bool messagesHasMore = false;
   bool busy = false;
   bool fail = false;
   final List<String> calls = [];
@@ -59,7 +61,8 @@ class FakeSource implements KomensSource {
 
   @override
   Future<core.KomensFolder?> inbox(core.KomensPeriod period, int limit) async =>
-      _reply('inbox:${period.query}:$limit', core.KomensFolder(messages));
+      _reply('inbox:${period.query}:$limit',
+          core.KomensFolder(messages, hasMore: messagesHasMore));
 
   @override
   Future<core.KomensDetail?> openMessage(String id) async =>
@@ -243,5 +246,68 @@ void main() {
     expect(subpageOpen(route: 'komens', narrow: false, state: state), '');
     closeSubpage(route: 'komens', narrow: true, state: state);
     expect(closed, 1);
+  });
+
+  test('sanitizeAttachmentName blocks Windows traversal and reserved names', () {
+    final winTraversal = sanitizeAttachmentName(r'..\..\Startup\evil.bat');
+    expect(winTraversal, isNot(contains(r'\')));
+    expect(winTraversal, isNot(contains('/')));
+    expect(winTraversal, isNot(contains('..')));
+    expect(winTraversal, endsWith('evil.bat'));
+    expect(sanitizeAttachmentName('foo/bar/baz.pdf'), 'foo_bar_baz.pdf');
+    expect(sanitizeAttachmentName('..'), '_');
+    expect(sanitizeAttachmentName('...'), '_');
+    expect(sanitizeAttachmentName('   '), 'priloha');
+    expect(sanitizeAttachmentName('CON'), '_CON');
+    expect(sanitizeAttachmentName('nul.txt'), '_nul.txt');
+    expect(sanitizeAttachmentName('rozvrh.pdf... '), 'rozvrh.pdf_');
+  });
+
+  test('isSafeDesktopAttachment allows documents and blocks executables', () {
+    expect(isSafeDesktopAttachment('rozvrh.pdf'), isTrue);
+    expect(isSafeDesktopAttachment('foto.PNG'), isTrue);
+    expect(isSafeDesktopAttachment('seznam.docx'), isTrue);
+    expect(isSafeDesktopAttachment('setup.exe'), isFalse);
+    expect(isSafeDesktopAttachment('script.bat'), isFalse);
+    expect(isSafeDesktopAttachment('run.ps1'), isFalse);
+    expect(isSafeDesktopAttachment('shortcut.lnk'), isFalse);
+    expect(isSafeDesktopAttachment('install.sh'), isFalse);
+    expect(isSafeDesktopAttachment('noext'), isFalse);
+  });
+
+  testWidgets('empty noticeboard shows reload error and detail error has retry',
+      (tester) async {
+    final source = FakeSource()..posts = const [];
+    final c = KomensController(source);
+    await c.ensureLoaded();
+    source.fail = true;
+    await c.reload();
+    await pumpView(tester, c);
+    expect(find.text(Strings.get('komens_load_failed')), findsOneWidget);
+
+    // Detail error shows Retry and recovers when tapped.
+    source.fail = false;
+    await c.selectTab(KomensTab.inbox);
+    source.fail = true;
+    await c.openInboxMessage(source.messages.first);
+    await pumpView(tester, c);
+    expect(find.text(Strings.get('komens_retry')), findsOneWidget);
+    source.fail = false;
+    await tester.tap(find.text(Strings.get('komens_retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('V pátek jedeme.'), findsOneWidget);
+  });
+
+  test('failed loadMore does not inflate inboxLimit', () async {
+    final source = FakeSource()..messagesHasMore = true;
+    final c = KomensController(source);
+    await c.selectTab(KomensTab.inbox);
+    expect(c.inboxLimit, komensPageSize);
+    source.fail = true;
+    await c.loadMore();
+    expect(c.inboxLimit, komensPageSize);
+    source.fail = false;
+    await c.loadMore();
+    expect(c.inboxLimit, komensPageSize * 2);
   });
 }

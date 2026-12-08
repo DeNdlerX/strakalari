@@ -174,7 +174,12 @@ void _setMacos(String service, String account, String password,
     // `sh` pipe fills from same-user-only environment variables (the
     // `KeyStore` interface is synchronous, and `Process.runSync` takes no
     // stdin). Quotes and backslashes are escaped for `security`'s parser.
-    String quoted(String v) => v.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    String quoted(String v) {
+      if (v.contains('\n') || v.contains('\r')) {
+        throw KeyStoreUnavailable('Keychain value contains a line break.');
+      }
+      return v.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    }
     final result = Process.runSync(
       'sh',
       [

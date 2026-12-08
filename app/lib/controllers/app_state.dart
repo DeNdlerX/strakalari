@@ -710,8 +710,7 @@ class AppState {
     marksSelected = null;
     marksEditing = null;
     marksCalcStore.clear();
-    komensScreen = null;
-    komensCloseDetail = null;
+    _clearKomensScreen();
     plannerTerm = null;
     plannerShowAllPicks = false;
     yearPlanCacheKey = null;
@@ -1165,6 +1164,17 @@ class AppState {
   /// null when none is open.
   void Function()? komensCloseDetail;
 
+  /// Disposes [komensScreen] when an account switches or credentials change.
+  void Function()? komensDispose;
+
+  void _clearKomensScreen() {
+    final dispose = komensDispose;
+    komensScreen = null;
+    komensCloseDetail = null;
+    komensDispose = null;
+    dispose?.call();
+  }
+
   // -- planner UI memory ------------------------------------------------------
   String? plannerTerm;
   bool plannerShowAllPicks = false;
@@ -1399,11 +1409,20 @@ class AppState {
     }
     if (updates.containsKey('gemini_prompt')) {
       lunchPrefs = '${updates['gemini_prompt'] ?? ''}';
+      _refreshHiddenMealsSafe();
+    }
+    if (updates.containsKey('tutorials_done')) {
+      final raw = updates['tutorials_done'];
+      if (raw is List && raw.isEmpty) {
+        tutorialsDoneSession.clear();
+        tutorial = null;
+      }
     }
     if (updates.containsKey('bakalari_url') ||
         updates.containsKey('bakalari_username') ||
         updates.containsKey('bakalari_password')) {
       core.BakalariSessionPool.instance.evict(activeAccountDir ?? rootDir);
+      _clearKomensScreen();
     }
     refreshTokens();
     for (final cb in List.of(configListeners)) {

@@ -1346,6 +1346,9 @@ class _PrefsFieldState extends State<_PrefsField> {
 
   @override
   void dispose() {
+    if (_focus.hasFocus || _c.text != widget.value) {
+      widget.onCommit?.call(_c.text);
+    }
     _focus.dispose();
     _c.dispose();
     super.dispose();

@@ -13,6 +13,7 @@ import 'package:strakalari_core/strakalari_core.dart' as core;
 
 import '../../controllers/app_state.dart';
 import '../../l10n/strings.dart';
+import '../../widgets/overlays.dart' show appSnack;
 import '../../widgets/safety_dialog.dart';
 import '../common/widget_tip.dart';
 import 'lunches_controller.dart';
@@ -102,9 +103,14 @@ class LiveLunchesView extends ConsumerWidget {
     final controller = lunchControllerFor(s);
     controller.setAutoOrderHook = (enabled) async {
       if (!enabled) {
-        return s.save({'strava_order_mode': 'confirm'});
+        final ok = s.save({'strava_order_mode': 'confirm'});
+        if (!ok && context.mounted) {
+          appSnack(context, Strings.get('save_failed'));
+        }
+        return ok;
       }
       if (!context.mounted) return false;
+      final accId = s.activeAccountId;
       final completer = Completer<bool>();
       await confirmAutoMode(
         context,
@@ -113,18 +119,27 @@ class LiveLunchesView extends ConsumerWidget {
         onCancel: () => completer.complete(false),
       );
       final confirmed = await completer.future;
-      if (!confirmed) return false;
+      if (!confirmed || s.activeAccountId != accId) return false;
       final updates = <String, Object?>{'strava_order_mode': 'auto'};
       if (s.get('strava_auto_unorder_all', false) == true) {
         updates['strava_auto_unorder_all'] = false;
       }
-      return s.save(updates);
+      final ok = s.save(updates);
+      if (!ok && context.mounted) {
+        appSnack(context, Strings.get('save_failed'));
+      }
+      return ok;
     };
     controller.setAutoUnorderAllHook = (enabled) async {
       if (!enabled) {
-        return s.save({'strava_auto_unorder_all': false});
+        final ok = s.save({'strava_auto_unorder_all': false});
+        if (!ok && context.mounted) {
+          appSnack(context, Strings.get('save_failed'));
+        }
+        return ok;
       }
       if (!context.mounted) return false;
+      final accId = s.activeAccountId;
       final completer = Completer<bool>();
       await confirmAutoMode(
         context,
@@ -133,12 +148,16 @@ class LiveLunchesView extends ConsumerWidget {
         onCancel: () => completer.complete(false),
       );
       final confirmed = await completer.future;
-      if (!confirmed) return false;
+      if (!confirmed || s.activeAccountId != accId) return false;
       final updates = <String, Object?>{'strava_auto_unorder_all': true};
       if ('${s.get('strava_order_mode', 'confirm')}' == 'auto') {
         updates['strava_order_mode'] = 'confirm';
       }
-      return s.save(updates);
+      final ok = s.save(updates);
+      if (!ok && context.mounted) {
+        appSnack(context, Strings.get('save_failed'));
+      }
+      return ok;
     };
     return LunchesView(
       controller: controller,

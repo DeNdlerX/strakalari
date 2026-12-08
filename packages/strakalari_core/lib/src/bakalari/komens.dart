@@ -210,14 +210,15 @@ String komensPlainText(Object? html) {
           dotAll: true, caseSensitive: false), (m) {
     final url = htmlUnescape(m.group(1)!).trim();
     final label = _text(m.group(2));
-    if (label.isEmpty || label == url || !url.startsWith('http')) {
-      return label.isEmpty ? url : label;
-    }
+    final isHttp = RegExp(r'^https?://', caseSensitive: false).hasMatch(url);
+    if (label.isEmpty) return isHttp ? url : '';
+    if (label == url || !isHttp) return label;
     return '$label ($url)';
   });
   s = s.replaceAll(RegExp(r'\s*\n\s*'), ' ');
   s = s.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
   s = s.replaceAll(RegExp(r'<li\b[^>]*>', caseSensitive: false), '\n• ');
+  s = s.replaceAll(RegExp(r'</(td|th)>', caseSensitive: false), ' ');
   s = s.replaceAll(
       RegExp(r'</(p|div|ul|ol|h[1-6]|tr|table)>', caseSensitive: false),
       '\n');
@@ -225,6 +226,11 @@ String komensPlainText(Object? html) {
   s = htmlUnescape(s).replaceAll(' ', ' ');
   final lines = s.split('\n').map((l) => l.replaceAll(RegExp(r'[ \t]+'), ' ').trim());
   return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+}
+
+String _firstNonEmpty(Object? first, Object? second) {
+  final a = _text('${first ?? ''}');
+  return a.isNotEmpty ? a : _text('${second ?? ''}');
 }
 
 /// The detail reply of `/Komens/GetMessageDataAsync` as a [KomensDetail];
@@ -236,7 +242,7 @@ KomensDetail? komensDetail(Object? data) {
   return KomensDetail(
     id: id,
     kind: '${data['Kind'] ?? ''}'.trim(),
-    title: _text('${data['Title'] ?? data['CaptionText'] ?? ''}'),
+    title: _firstNonEmpty(data['Title'], data['CaptionText']),
     sender: _text('${data['Jmeno'] ?? ''}'),
     time: '${data['Cas'] ?? ''}'.trim(),
     text: komensPlainText(data['MessageText']),
@@ -303,7 +309,7 @@ NoticeboardPost? noticeboardPost(Object? data) {
   if (id.isEmpty) return null;
   return NoticeboardPost(
     id: id,
-    title: _text('${data['CaptionText'] ?? data['Title'] ?? ''}'),
+    title: _firstNonEmpty(data['CaptionText'], data['Title']),
     sender: _text('${data['SenderFullName'] ?? ''}'),
     date: _text('${data['DateSendText'] ?? ''}'),
     text: komensPlainText(data['MessageText']),
@@ -448,6 +454,18 @@ mixin KomensMixin on BakalariClientBase {
     if (!detail.read && detail.kind != 'OMLUVENKA') {
       try {
         await markKomensRead(id);
+        return KomensDetail(
+          id: detail.id,
+          kind: detail.kind,
+          title: detail.title,
+          sender: detail.sender,
+          time: detail.time,
+          text: detail.text,
+          attachments: detail.attachments,
+          read: true,
+          canConfirm: detail.canConfirm,
+          confirmed: detail.confirmed,
+        );
       } on CancelledError {
         rethrow;
       } on Object catch (e) {
@@ -482,10 +500,12 @@ mixin KomensMixin on BakalariClientBase {
     }
     final resp = await bakalariSession().request(
         'GET', '/next/getFile.aspx?f=${Uri.encodeQueryComponent(file.id)}');
-    if (resp.bodyBytes.length > komensMaxAttachmentBytes) {
+    final contentLen = int.tryParse(resp.firstHeader('content-length') ?? '');
+    if ((contentLen != null && contentLen > komensMaxAttachmentBytes) ||
+        resp.bodyBytes.length > komensMaxAttachmentBytes) {
       throw StateError('attachment ${file.name} is too large');
     }
-    if ((resp.firstHeader('content-type') ?? '').contains('html') &&
+    if ((resp.firstHeader('content-type') ?? '').toLowerCase().contains('html') &&
         !file.name.toLowerCase().endsWith('.html') &&
         !file.name.toLowerCase().endsWith('.htm')) {
       throw StateError('attachment ${file.name} did not download');

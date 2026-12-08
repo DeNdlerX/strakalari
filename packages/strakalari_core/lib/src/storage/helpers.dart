@@ -460,7 +460,8 @@ String? tryFileLock(String lockPath, {double staleAfterS = 120}) {
         // Claim the stale lock by moving it away: a rename succeeds for
         // one process only, while delete-then-create let two processes
         // that both saw it stale each take the lock.
-        final claimed = '$lockPath.stale-$pid';
+        final nonce = math.Random.secure().nextInt(1 << 30).toRadixString(16);
+        final claimed = '$lockPath.stale-$pid-$nonce';
         try {
           File(lockPath).renameSync(claimed);
         } on FileSystemException {
@@ -470,12 +471,22 @@ String? tryFileLock(String lockPath, {double staleAfterS = 120}) {
           final movedAge =
               clock.now().difference(File(claimed).lastModifiedSync());
           if (movedAge < staleAfter) {
-            // Another process took the lock meanwhile: give it back.
-            File(claimed).renameSync(lockPath);
+            // Another process took the lock meanwhile: restore it only if
+            // no third process already created a fresh lock at [lockPath].
+            if (!File(lockPath).existsSync()) {
+              File(claimed).renameSync(lockPath);
+            } else {
+              File(claimed).deleteSync();
+            }
             return null;
           }
           File(claimed).deleteSync();
         } on FileSystemException {
+          try {
+            if (File(claimed).existsSync()) File(claimed).deleteSync();
+          } on FileSystemException {
+            // Best-effort cleanup of the stale-claim temp file.
+          }
           return null;
         }
       }

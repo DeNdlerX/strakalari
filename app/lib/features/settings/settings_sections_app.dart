@@ -58,7 +58,7 @@ extension _SettingsAppSections on SettingsView {
         ),
       ),
       // Only phones and small windows have a bottom bar.
-      if (narrow) _barTabsCard(),
+      if (narrow) _barTabsCard(context),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -94,13 +94,158 @@ extension _SettingsAppSections on SettingsView {
     ];
   }
 
-  /// Which screens sit in the phone's bottom bar; the rest go under More.
-  Widget _barTabsCard() {
+  static const Map<String, IconData> _barRouteIcons = {
+    'today': Icons.home_outlined,
+    'timetable': Icons.calendar_month_outlined,
+    'komens': Icons.mail_outline,
+    'absences': Icons.event_busy_outlined,
+    'marks': Icons.grade_outlined,
+    'lunches': Icons.restaurant_outlined,
+    'activity': Icons.history_outlined,
+    'more': Icons.menu,
+  };
+
+  /// Which screens sit in the phone's bottom bar (and in what order);
+  /// the rest go under More.
+  Widget _barTabsCard(BuildContext context) {
     final c = controller;
+    final tok = AppTokens.of(Theme.of(context).brightness);
     final bar = barTabsFrom(c.get('narrow_tabs'));
-    void toggle(String route, bool on) {
-      final next = on ? [...bar, route] : bar.where((r) => r != route);
-      c.save({'narrow_tabs': barTabsFrom(next.toList())});
+    final inactive = [
+      for (final r in barChoices)
+        if (!bar.contains(r)) r,
+    ];
+    final isDefault = bar.length == defaultBarTabs.length &&
+        [for (var i = 0; i < bar.length; i++) bar[i] == defaultBarTabs[i]]
+            .every((eq) => eq);
+
+    void saveBar(List<String> next) {
+      c.save({'narrow_tabs': barTabsFrom(next)});
+    }
+
+    void addRoute(String route, {int? at}) {
+      if (bar.contains(route)) return;
+      final next = List<String>.of(bar);
+      if (next.length < maxBarTabs) {
+        final idx = at == null ? next.length : at.clamp(0, next.length);
+        next.insert(idx, route);
+      } else if (at != null && at >= 0 && at < next.length) {
+        // Dragging an inactive screen onto a full bar slot swaps it in place.
+        next[at] = route;
+      } else {
+        return;
+      }
+      saveBar(next);
+    }
+
+    void removeRoute(String route) {
+      if (bar.length <= 1 || !bar.contains(route)) return;
+      saveBar(bar.where((r) => r != route).toList());
+    }
+
+    void moveRoute(int oldIndex, int newIndex) {
+      if (oldIndex < 0 || oldIndex >= bar.length) return;
+      final target = newIndex.clamp(0, bar.length - 1);
+      if (target == oldIndex) return;
+      final next = List<String>.of(bar);
+      final moved = next.removeAt(oldIndex);
+      next.insert(target, moved);
+      saveBar(next);
+    }
+
+    void dropOnSlot(String route, int slotIndex) {
+      final existing = bar.indexOf(route);
+      if (existing >= 0) {
+        if (existing == slotIndex) return;
+        final next = List<String>.of(bar);
+        final moved = next.removeAt(existing);
+        next.insert(slotIndex.clamp(0, next.length), moved);
+        saveBar(next);
+      } else {
+        addRoute(route, at: slotIndex);
+      }
+    }
+
+    Widget dragFeedback(String route) => Material(
+          color: Colors.transparent,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(tok.radiusMd),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: tok.card,
+              borderRadius: BorderRadius.circular(tok.radiusMd),
+              border: Border.all(color: tok.accent, width: 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Icon(_barRouteIcons[route] ?? Icons.apps,
+                    size: 18, color: tok.accent),
+                Text(
+                  Strings.get('nav_$route'),
+                  style: TextStyle(
+                    color: tok.text,
+                    fontSize: tok.fsSmall,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+    Widget previewSlot(String route, int index) {
+      final icon = _barRouteIcons[route] ?? Icons.apps;
+      return Expanded(
+        child: DragTarget<String>(
+          key: Key('settings:bar:preview:$route'),
+          onWillAcceptWithDetails: (d) => d.data != route,
+          onAcceptWithDetails: (d) => dropOnSlot(d.data, index),
+          builder: (context, candidates, _) {
+            final hovering = candidates.isNotEmpty;
+            final tile = AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              decoration: BoxDecoration(
+                color: hovering
+                    ? tintColor(tok.accent, 0.22)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(tok.radiusSm),
+                border: Border.all(
+                  color: hovering ? tok.accent : Colors.transparent,
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 3,
+                children: [
+                  Icon(icon, size: 18, color: tok.accent),
+                  Text(
+                    Strings.get('nav_$route'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tok.text,
+                      fontSize: tok.fsTiny,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            );
+            return Draggable<String>(
+              data: route,
+              feedback: dragFeedback(route),
+              childWhenDragging: Opacity(opacity: 0.35, child: tile),
+              child: tile,
+            );
+          },
+        ),
+      );
     }
 
     return Card(
@@ -110,26 +255,220 @@ extension _SettingsAppSections on SettingsView {
           spacing: 12,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _CardTitle(Strings.get('bar_tabs')),
-            _Hint(Strings.get('bar_tabs_hint')),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                for (final route in barChoices)
-                  FilterChip(
-                    key: Key('settings:bar:$route'),
-                    label: Text(Strings.get('nav_$route')),
-                    selected: bar.contains(route),
-                    // Keep at least one screen, and no more than fit.
-                    onSelected: bar.contains(route)
-                        ? (bar.length > 1 ? (v) => toggle(route, v) : null)
-                        : (bar.length < maxBarTabs
-                            ? (v) => toggle(route, v)
-                            : null),
+                Expanded(child: _CardTitle(Strings.get('bar_tabs'))),
+                if (!isDefault)
+                  TextButton(
+                    key: const Key('settings:bar:reset'),
+                    onPressed: () => saveBar(defaultBarTabs),
+                    child: Text(Strings.get('bar_tabs_reset')),
                   ),
               ],
             ),
+            _Hint(Strings.get('bar_tabs_hint')),
+            // Live miniature bottom-bar preview: drag tabs left/right or drop
+            // from Under More directly onto any slot.
+            Container(
+              key: const Key('settings:bar:preview'),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              decoration: BoxDecoration(
+                color: tok.surface,
+                borderRadius: BorderRadius.circular(tok.radiusMd),
+                border: Border.all(color: tok.border),
+              ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < bar.length; i++) previewSlot(bar[i], i),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 8, horizontal: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 3,
+                        children: [
+                          Icon(_barRouteIcons['more'],
+                              size: 18, color: tok.muted),
+                          Text(
+                            Strings.get('nav_more'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: tok.muted,
+                              fontSize: tok.fsTiny,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              Strings.format('bar_tabs_active', {
+                'n': bar.length,
+                'max': maxBarTabs,
+              }),
+              style: TextStyle(
+                color: tok.muted,
+                fontSize: tok.fsTiny,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            ReorderableListView.builder(
+              key: const Key('settings:bar:list'),
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              itemCount: bar.length,
+              onReorderItem: moveRoute,
+              proxyDecorator: (child, _, _) => Material(
+                color: Colors.transparent,
+                elevation: 4,
+                borderRadius: BorderRadius.circular(tok.radiusSm),
+                child: child,
+              ),
+              itemBuilder: (context, i) {
+                final route = bar[i];
+                final icon = _barRouteIcons[route] ?? Icons.apps;
+                return Padding(
+                  key: ValueKey('settings:bar:$route'),
+                  padding: EdgeInsets.only(bottom: i < bar.length - 1 ? 6 : 0),
+                  child: DragTarget<String>(
+                    onWillAcceptWithDetails: (d) => d.data != route,
+                    onAcceptWithDetails: (d) => dropOnSlot(d.data, i),
+                    builder: (context, candidates, _) {
+                      final hovering = candidates.isNotEmpty;
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: hovering
+                              ? tintColor(tok.accent, 0.16)
+                              : tok.surface,
+                          borderRadius: BorderRadius.circular(tok.radiusSm),
+                          border: Border.all(
+                            color: hovering ? tok.accent : tok.border,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ReorderableDragStartListener(
+                              index: i,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 10),
+                                child: Icon(
+                                  Icons.drag_handle,
+                                  size: 20,
+                                  color: tok.muted,
+                                ),
+                              ),
+                            ),
+                            Icon(icon, size: 18, color: tok.accent),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                Strings.get('nav_$route'),
+                                style: TextStyle(
+                                  color: tok.text,
+                                  fontSize: tok.fsBody,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              key: Key('settings:bar:remove:$route'),
+                              icon: Icon(
+                                Icons.close,
+                                size: 18,
+                                color: bar.length > 1 ? tok.muted : tok.faint,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: bar.length > 1
+                                  ? () => removeRoute(route)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+            if (inactive.isNotEmpty)
+              DragTarget<String>(
+                key: const Key('settings:bar:more_zone'),
+                onWillAcceptWithDetails: (d) =>
+                    bar.length > 1 && bar.contains(d.data),
+                onAcceptWithDetails: (d) => removeRoute(d.data),
+                builder: (context, candidates, _) {
+                  final hovering = candidates.isNotEmpty;
+                  final canAdd = bar.length < maxBarTabs;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: hovering
+                          ? tintColor(tok.accent, 0.12)
+                          : tok.surface,
+                      borderRadius: BorderRadius.circular(tok.radiusSm),
+                      border: Border.all(
+                        color: hovering ? tok.accent : tok.border,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          Strings.get('bar_tabs_more'),
+                          style: TextStyle(
+                            color: tok.muted,
+                            fontSize: tok.fsTiny,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final route in inactive)
+                              Draggable<String>(
+                                data: route,
+                                feedback: dragFeedback(route),
+                                childWhenDragging: Opacity(
+                                  opacity: 0.35,
+                                  child: ActionChip(
+                                    avatar: Icon(
+                                      _barRouteIcons[route] ?? Icons.apps,
+                                      size: 16,
+                                    ),
+                                    label: Text(Strings.get('nav_$route')),
+                                    onPressed: null,
+                                  ),
+                                ),
+                                child: ActionChip(
+                                  key: Key('settings:bar:add:$route'),
+                                  avatar: Icon(
+                                    _barRouteIcons[route] ?? Icons.apps,
+                                    size: 16,
+                                    color: canAdd ? tok.accent : tok.muted,
+                                  ),
+                                  label: Text(Strings.get('nav_$route')),
+                                  onPressed: canAdd
+                                      ? () => addRoute(route)
+                                      : null,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
           ],
         ),
       ),

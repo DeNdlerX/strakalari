@@ -526,7 +526,10 @@ class _TutorialLayerHostState extends State<TutorialLayerHost> {
     final s = widget.state;
     final current = s.tutorialCurrent();
     final active = s.tutorial;
-    if (current == null || active == null) return const SizedBox.shrink();
+    if (current == null || active == null) {
+      _checked = null;
+      return const SizedBox.shrink();
+    }
     final inline = tutorialPlace(current.$3, widget.narrow, s.navSide) ==
         TourPlace.inline;
     if (inline && !s.tutorialAnchored && _checked != active) {

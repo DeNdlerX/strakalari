@@ -12,7 +12,8 @@ const int consoleLogMaxBytes = 1024 * 1024;
 
 final RegExp _consoleKeyPattern = RegExp(r'AIza[0-9A-Za-z_\-]{20,}');
 final RegExp _consoleAuthPattern = RegExp(
-  r'(x-goog-api-key|authorization|cookie|set-cookie|password)\s*[:=]\s*[^\s,;]+',
+  r'(x-goog-api-key|authorization|cookie|set-cookie|password)\s*[:=]\s*'
+  r'(?:(?:bearer|basic|token)\s+)?[^\s,;]+',
   caseSensitive: false,
 );
 
@@ -27,23 +28,33 @@ String scrubConsoleLine(String line) {
 class ConsoleLog {
   ConsoleLog._(this._path, this._file);
   final String _path;
-  RandomAccessFile _file;
+  RandomAccessFile? _file;
+  bool _writing = false;
   String Function(String)? scrubber;
 
   void writeln(String line) {
+    if (_writing) return;
+    _writing = true;
     try {
+      final f = _file ??= File(_path).openSync(mode: FileMode.append);
       final clean = scrubber != null ? scrubber!(line) : scrubConsoleLine(line);
-      _file.writeStringSync('$clean\n');
-      _file.flushSync();
+      f.writeStringSync('$clean\n');
+      f.flushSync();
       // The tray app runs for weeks: rotate while running, not only at start.
-      if (_file.lengthSync() > consoleLogMaxBytes) _rotate();
+      if (f.lengthSync() > consoleLogMaxBytes) _rotate();
     } catch (_) {
       // stdio must never break the app.
+    } finally {
+      _writing = false;
     }
   }
 
   void _rotate() {
-    _file.closeSync();
+    final old = _file;
+    _file = null;
+    try {
+      old?.closeSync();
+    } catch (_) {}
     try {
       File(_path).renameSync('$_path.old');
     } on FileSystemException {
@@ -53,8 +64,10 @@ class ConsoleLog {
   }
 
   void close() {
+    final old = _file;
+    _file = null;
     try {
-      _file.closeSync();
+      old?.closeSync();
     } catch (_) {}
   }
 }

@@ -26,13 +26,16 @@ import '../i18n.dart';
 /// a login there would send the password unencrypted. Loopback hosts
 /// (the local demo server) stay allowed.
 bool isPlainHttpRemote(String url) {
-  if (!url.toLowerCase().startsWith('http://')) return false;
-  final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
-  return !(host == 'localhost' ||
-      host.endsWith('.localhost') ||
-      host == '::1' ||
-      host == '[::1]' ||
-      host.startsWith('127.'));
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'http') return false;
+  final host = uri.host.toLowerCase();
+  if (host == 'localhost' || host.endsWith('.localhost')) return false;
+  final bare = (host.startsWith('[') && host.endsWith(']'))
+      ? host.substring(1, host.length - 1)
+      : host;
+  final ip = InternetAddress.tryParse(bare);
+  if (ip != null && ip.isLoopback) return false;
+  return true;
 }
 
 /// Users paste whatever the address bar showed (`bakaweb.x.cz`,
@@ -627,15 +630,14 @@ class BakalariSession {
   final HttpTransport _transport;
   final Map<String, String> _cookies = {};
 
-  /// Hosts that get the session cookies: the school's own host and any
-  /// host that set a cookie in this session (a school whose address
-  /// redirects to its Bakaláři host). Never an unrelated redirect target.
-  late final Set<String> _cookieHosts = {Uri.parse(root).host.toLowerCase()};
+  /// Only the school's own host sends or receives session cookies; an
+  /// unrelated redirect target must never read or overwrite them.
+  late final String _rootHost = (Uri.tryParse(root)?.host ?? '').toLowerCase();
 
   bool _sendsCookiesTo(Uri uri) {
     // No downgrade: cookies of an https school never travel over http.
     if (uri.scheme == 'http' && root.startsWith('https://')) return false;
-    return _cookieHosts.contains(uri.host.toLowerCase());
+    return _rootHost.isNotEmpty && uri.host.toLowerCase() == _rootHost;
   }
 
   /// Read-only snapshot of the session's current cookies.
@@ -683,13 +685,13 @@ class BakalariSession {
       Duration(microseconds: (timeoutS * 1e6).round());
 
   void _storeCookies(HttpResponseData resp) {
+    if (!_sendsCookiesTo(resp.url)) return;
     var renewedExistingOrSet = false;
     final hadCookies = _cookies.isNotEmpty;
     for (final value in resp.headers['set-cookie'] ?? <String>[]) {
       try {
         final cookie = Cookie.fromSetCookieValue(value);
         if (cookie.name.isNotEmpty) {
-          _cookieHosts.add(resp.url.host.toLowerCase());
           if (!hadCookies || _cookies.containsKey(cookie.name)) {
             renewedExistingOrSet = true;
           }

@@ -388,6 +388,7 @@ extension _SettingsAutomationSections on SettingsView {
                   configKey: 'gemini_interval_days',
                   fallback: '$interval',
                   hint: Strings.get('ai_interval_hint'),
+                  onSaved: (_) => onChanged?.call(),
                   parse: (raw) {
                     final v = int.tryParse(raw.replaceAll(',', '.'));
                     if (v == null) {
@@ -410,6 +411,7 @@ extension _SettingsAutomationSections on SettingsView {
                         visualDensity: VisualDensity.compact,
                         labelStyle: TextStyle(fontSize: tok.fsTiny),
                         onSelected: (_) {
+                          FocusScope.of(context).unfocus();
                           c.clearDrafts('ai:interval');
                           c.save({'gemini_interval_days': d});
                           onChanged?.call();

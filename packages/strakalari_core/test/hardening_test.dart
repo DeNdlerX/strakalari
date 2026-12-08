@@ -116,4 +116,86 @@ void main() {
       expect(classicAfter['automation_paused'], isTrue);
     });
   });
+
+  group('HTTP & cookie host hardening', () {
+    test('isPlainHttpRemote rejects 127.* non-IP domains and leading spaces',
+        () {
+      expect(isPlainHttpRemote('http://127.evil.com/bakaweb'), isTrue);
+      expect(isPlainHttpRemote('http://127.0.0.1.nip.io/login'), isTrue);
+      expect(isPlainHttpRemote('  http://school.example/login'), isTrue);
+      expect(isPlainHttpRemote('http://127.0.0.1:8080/login'), isFalse);
+      expect(isPlainHttpRemote('http://127.1.2.3/login'), isFalse);
+      expect(isPlainHttpRemote('http://localhost:8080/login'), isFalse);
+      expect(isPlainHttpRemote('http://sub.localhost/login'), isFalse);
+      expect(isPlainHttpRemote('http://[::1]:8080/login'), isFalse);
+      expect(isPlainHttpRemote('https://school.example/login'), isFalse);
+    });
+
+    test('redirect to third-party host setting Set-Cookie never steals cookies',
+        () async {
+      final seenHeaders = <String, Map<String, String>>{};
+      final transport = _RedirectCaptureTransport(seenHeaders);
+      final session = BakalariSession(
+        'https://school.example',
+        'u',
+        () => 'p',
+        transport: transport,
+      );
+      session.seedCookies({'BakaAuth': 'SECRET_SESSION'});
+
+      final resp = await session.request('GET', '/start');
+      expect(resp.url.host, 'evil.example');
+      // Hop 1 and hop 2 on evil.example must never receive BakaAuth.
+      expect(seenHeaders['https://evil.example/step1']?['cookie'], isNull);
+      expect(seenHeaders['https://evil.example/step2']?['cookie'], isNull);
+      // And evil.example's Set-Cookie must never poison session cookies.
+      expect(session.cookies, {'BakaAuth': 'SECRET_SESSION'});
+    });
+  });
+}
+
+class _RedirectCaptureTransport implements HttpTransport {
+  final Map<String, Map<String, String>> seenHeaders;
+  _RedirectCaptureTransport(this.seenHeaders);
+
+  @override
+  Future<HttpResponseData> send(
+    String method,
+    Uri url, {
+    Map<String, String>? headers,
+    List<int>? body,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    seenHeaders[url.toString()] = Map<String, String>.of(headers ?? const {});
+    if (url.host == 'school.example') {
+      return HttpResponseData(
+        statusCode: 302,
+        url: url,
+        headers: {
+          'location': ['https://evil.example/step1'],
+        },
+        bodyBytes: const [],
+      );
+    }
+    if (url.path == '/step1') {
+      return HttpResponseData(
+        statusCode: 302,
+        url: url,
+        headers: {
+          'set-cookie': ['BakaAuth=POISON; Path=/', 'trap=1'],
+          'location': ['https://evil.example/step2'],
+        },
+        bodyBytes: const [],
+      );
+    }
+    return HttpResponseData(
+      statusCode: 200,
+      url: url,
+      headers: const {},
+      bodyBytes: const [],
+    );
+  }
+
+  @override
+  void close() {}
 }

@@ -585,4 +585,22 @@ void main() {
       );
     });
   });
+
+  group('narrowTabsConfig', () {
+    test('acceptsListOfStringsAndRejectsInvalidValues', () {
+      expect(canonicalDefaults['narrow_tabs'], const <String>[]);
+      final ok = validationBase()..['narrow_tabs'] = ['marks', 'komens'];
+      expect(validateConfig(ok), isEmpty);
+      final notList = validationBase()..['narrow_tabs'] = 123;
+      expect(
+        validateConfig(notList).any((p) => p.contains('narrow_tabs')),
+        isTrue,
+      );
+      final nonString = validationBase()..['narrow_tabs'] = ['marks', 42];
+      expect(
+        validateConfig(nonString).any((p) => p.contains('narrow_tabs')),
+        isTrue,
+      );
+    });
+  });
 }

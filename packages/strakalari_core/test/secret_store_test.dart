@@ -296,6 +296,24 @@ void main() {
         hasLength(1),
       );
     });
+
+    test('existingKeyDoesNotQuarantineOrCreateOnCorruptBlob', () {
+      final bridge = _FakeAndroidBridge();
+      androidKeystoreBridge = bridge;
+      getKey(tmp.path);
+      final wrapped = File('${tmp.path}${Platform.pathSeparator}$wrappedFile');
+      final wrappedBytes = wrapped.readAsBytesSync();
+
+      clearKeyCache();
+      bridge.unwrapError = const FormatException('corrupt');
+      expect(existingKey(tmp.path), isNull);
+      expect(wrapped.existsSync(), isTrue);
+      expect(wrapped.readAsBytesSync(), wrappedBytes);
+      expect(
+        tmp.listSync().where((e) => e.path.contains('.corrupt-')),
+        isEmpty,
+      );
+    });
   });
 }
 

@@ -69,12 +69,35 @@ void main() {
 
   test('consoleLogScrubsApiKeysAndCredentials', () {
     openConsoleLog(dir.path)!
-      ..writeln('key=AIzaSyDummySecretKey1234567890abcd password=mysecret Cookie: sid=xyz')
+      ..writeln(
+          'key=AIzaSyDummySecretKey1234567890abcd password=mysecret '
+          'Cookie: sid=xyz Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secret '
+          'Authorization: Basic dXNlcjpwYXNz')
       ..close();
     final text = logFile().readAsStringSync();
     expect(text, isNot(contains('AIzaSyDummySecretKey1234567890abcd')));
     expect(text, isNot(contains('mysecret')));
     expect(text, isNot(contains('sid=xyz')));
+    expect(text, isNot(contains('eyJhbGciOiJIUzI1NiJ9.secret')));
+    expect(text, isNot(contains('dXNlcjpwYXNz')));
     expect(text, contains('***'));
+  });
+
+  test('reentrantPrintInsideScrubberDoesNotOverflow', () async {
+    final log = openConsoleLog(dir.path)!;
+    var calls = 0;
+    log.scrubber = (line) {
+      calls++;
+      // ignore: avoid_print
+      print('nested warning from scrubber');
+      return scrubConsoleLine(line);
+    };
+    await runWithConsoleLog(log, () async {
+      // ignore: avoid_print
+      print('outer line');
+    });
+    log.close();
+    expect(calls, 1);
+    expect(logFile().readAsStringSync(), contains('outer line'));
   });
 }

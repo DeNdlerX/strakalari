@@ -61,20 +61,39 @@ const List<String> barChoices = [
   'activity',
 ];
 
+/// Default bar screens (without More).
+const List<String> defaultBarTabs = [
+  'today',
+  'timetable',
+  'marks',
+  'lunches',
+];
+
 /// How many screens fit the bottom bar next to More.
 const int maxBarTabs = 4;
 
-/// The bar screens from the `narrow_tabs` setting: known, unique, in rail
-/// order, at most [maxBarTabs]; anything unusable means the default bar.
+/// The bar screens from the `narrow_tabs` setting: known, unique, in the
+/// user's chosen order, at most [maxBarTabs]; anything unusable means the
+/// default bar.
 List<String> barTabsFrom(Object? raw) {
-  final picked = raw is List ? raw.map((e) => '$e').toSet() : <String>{};
-  final tabs = [
-    for (final r in barChoices)
-      if (picked.contains(r)) r,
-  ];
-  if (tabs.isEmpty) return narrowTabs.where((r) => r != 'more').toList();
-  return tabs.take(maxBarTabs).toList();
+  final tabs = <String>[];
+  if (raw is List) {
+    for (final entry in raw) {
+      final r = '$entry';
+      if (barChoices.contains(r) && !tabs.contains(r)) {
+        tabs.add(r);
+        if (tabs.length >= maxBarTabs) break;
+      }
+    }
+  }
+  if (tabs.isEmpty) return List<String>.of(defaultBarTabs);
+  return tabs;
 }
+
+/// Primary ("home") route for phone Back navigation: `today` when it sits in
+/// the bottom bar, otherwise the bar's first tab.
+String homeRouteFor(List<String> bar) =>
+    bar.contains('today') ? 'today' : bar.first;
 
 /// Bottom-bar tabs for [bar]: the chosen screens, then More.
 List<String> narrowTabsFor(List<String> bar) => [...bar, 'more'];

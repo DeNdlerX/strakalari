@@ -563,6 +563,11 @@ List<String> validateConfig(Map<String, Object?> data) {
     problems.add(
         "'morning_brief_items' must be a list of $statusNotificationItems.");
   }
+  final narrowTabs = data['narrow_tabs'];
+  if (narrowTabs != null &&
+      (narrowTabs is! List || narrowTabs.any((item) => item is! String))) {
+    problems.add("'narrow_tabs' must be a list of tab names.");
+  }
   final limits = data['subject_limits'];
   if (limits is! Map) {
     problems.add(

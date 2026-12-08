@@ -145,8 +145,9 @@ AndroidKeystoreBridge? _androidKeystore() {
 }
 
 /// Android: unwrap `secret.key.wrapped`, or create / migrate it.
-Uint8List _androidLoadOrCreate(
-    String dataDir, Uint8List? fileKey, AndroidKeystoreBridge android) {
+Uint8List? _androidLoadOrCreate(
+    String dataDir, Uint8List? fileKey, AndroidKeystoreBridge android,
+    {bool create = true}) {
   final path = p.join(dataDir, keyFile);
   final wrappedPath = p.join(dataDir, wrappedFile);
   final wrapped = _readFile(wrappedPath);
@@ -160,6 +161,7 @@ Uint8List _androidLoadOrCreate(
       }
       key = unwrapped;
     } on FormatException catch (e) {
+      if (!create) return fileKey;
       print('Warning: could not unlock $wrappedFile '
           '(${e.runtimeType}: $e); stored passwords must be entered again.');
       quarantineCorruptFile(wrappedPath);
@@ -172,10 +174,11 @@ Uint8List _androidLoadOrCreate(
         print('Warning: $keyFile differs from $wrappedFile; using the file.');
         return fileKey;
       }
-      if (fileKey != null) _removeFile(path); // Leftover of a migration.
+      if (fileKey != null && create) _removeFile(path); // Leftover of a migration.
       return key;
     }
   }
+  if (!create) return fileKey;
   final key = fileKey ?? Fernet.generateKey();
   try {
     final blob = android.wrap(key);
@@ -201,17 +204,12 @@ Uint8List? _loadOrCreate(String dataDir, {bool create = true}) {
   Uint8List? fileKey = _readFile(path);
   if (fileKey != null && !Fernet.isValidKeyBytes(fileKey)) {
     // Empty/corrupt (crash during write): keep the bytes for debugging.
-    quarantineCorruptFile(path);
+    if (create) quarantineCorruptFile(path);
     fileKey = null;
   }
   final android = _androidKeystore();
   if (android != null) {
-    if (!create &&
-        fileKey == null &&
-        _readFile(p.join(dataDir, wrappedFile)) == null) {
-      return null;
-    }
-    return _androidLoadOrCreate(dataDir, fileKey, android);
+    return _androidLoadOrCreate(dataDir, fileKey, android, create: create);
   }
   final backend = _desktopBackend();
   if (backend == null) {

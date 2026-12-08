@@ -467,6 +467,52 @@ void main() {
           throwsStateError);
       expect(server.calls('GET', '/next/getFile.aspx'), hasLength(1));
     });
+
+    test('emptyPrimaryTitleFallsBackAndUppercaseHtmlRejected', () async {
+      final d = komensDetail({
+        'Id': '11',
+        'Title': '',
+        'CaptionText': 'Fallback Title',
+        'MessageText':
+            '<table><tr><td>A</td><td>B</td></tr></table>'
+            '<a href="HTTPS://example.test/x">Link</a>'
+            '<a href="javascript:alert(1)"></a>',
+      });
+      expect(d?.title, 'Fallback Title');
+      expect(d?.text, contains('A B'));
+      expect(d?.text, contains('Link (HTTPS://example.test/x)'));
+      expect(d?.text, isNot(contains('javascript:')));
+
+      final p = noticeboardPost({
+        'Id': '12',
+        'CaptionText': '',
+        'Title': 'Board Fallback',
+      });
+      expect(p?.title, 'Board Fallback');
+
+      final bak = client({
+        'POST /Komens/GetMessageDataAsync': {
+          'success': true,
+          'error': null,
+          'data': detailData('7', read: false),
+        },
+        'POST /Komens/SetMessageReadAsync': recordJson(true),
+        'GET /next/getFile.aspx': (FakeRequest req) => HttpResponseData(
+              statusCode: 200,
+              url: req.url,
+              headers: {
+                'content-type': ['Text/HTML; charset=utf-8']
+              },
+              bodyBytes: utf8.encode('<html>error</html>'),
+            ),
+      });
+      final opened = await bak.openKomensMessage('7');
+      expect(opened.read, isTrue);
+      await expectLater(
+          bak.downloadKomensAttachment(
+              const KomensAttachment(id: 'abc', name: 'a.pdf')),
+          throwsStateError);
+    });
   });
 }
 

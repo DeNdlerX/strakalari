@@ -1256,6 +1256,33 @@ void main() {
       expect(app.orderedDict.containsKey(keptWholeDay), isFalse);
     });
 
+    test('autoUnorderAllStripsCancelledDaysFromHandledKey', () async {
+      saveDataCache(<String, Object?>{
+        handledKey: [partialDay, absenceDay],
+      }, replace: true);
+      final calls = <Object?>[];
+      final app = FakeApp(calls, orderMode: 'auto', menu: fourDayMenu())
+        ..orderedDict = {
+          partialDay: 't3&1&0',
+          absenceDay: 't4&1&0',
+        };
+      final cfg = <String, Object?>{
+        ...baseF3Config(orderMode: 'auto'),
+        'strava_auto_unorder_all': true,
+      };
+      await withClock(
+        Clock.fixed(DateTime(2099, 10, 1, 9, 0)),
+        () => runRefresh(
+          app,
+          cfg,
+          scope: 'strava',
+          keptLunchDays: {absenceDay},
+        ),
+      );
+      final cache = loadDataCache();
+      expect(cache[handledKey], [absenceDay]);
+    });
+
     test('multiDayPartialEdgesCancelsOnlyWholeMiddleDay (R5 M1)', () async {
       for (final mode in ['confirm', 'auto']) {
         saveDataCache(<String, Object?>{}, replace: true);
