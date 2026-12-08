@@ -398,23 +398,23 @@ void main() {
     test('beforeAndDuringSchool', () {
       expect(
         line(DateTime(2026, 11, 9, 7, 0)),
-        'Další hodina: 1. Matematika · 8:00 · 214 · Novák',
+        'Další hodina: 214 · 1. Matematika · 8:00 · Novák',
       );
       // Fyzika runs since 8:55; period 3 is free.
       expect(
         line(DateTime(2026, 11, 9, 9, 0)),
-        'Další hodina: 4. Dějepis · 10:55 · 12',
+        'Další hodina: 12 · 4. Dějepis · 10:55',
       );
       expect(
         line(DateTime(2026, 11, 9, 9, 0), lang: 'en'),
-        'Next lesson: 4. Dějepis · 10:55 · 12',
+        'Next lesson: 12 · 4. Dějepis · 10:55',
       );
     });
 
     test('afterSchoolTheNextSchoolDay', () {
       expect(
         line(DateTime(2026, 11, 9, 12, 0)),
-        'Další hodina zítra: 1. Chemie · 8:00 · L1',
+        'Další hodina zítra: L1 · 1. Chemie · 8:00',
       );
       final holiday = {
         ...allCfg,
@@ -748,7 +748,7 @@ void main() {
       // Where no rows are drawn: the first row's label, its value and lines.
       expect(content.title, 'Další hodina');
       final text = content.text.split('\n');
-      expect(text[0], '1. Matematika · 8:00 · 214 · Novák');
+      expect(text[0], '214 · 1. Matematika · 8:00 · Novák');
       expect(text[1], 'Oběd dnes: Oběd 1 - Polévka, Kuřecí řízek, kaše');
       expect(text.last, 'Omluvenky k odeslání: 2');
     });
@@ -766,7 +766,7 @@ void main() {
           row['kind'] as String: row,
       };
       // Today's lesson is over: the next one says when; so does tomorrow's.
-      expect(rows['next_lesson']!['short'], 'zítra: 1. Chemie · 8:00 · L1');
+      expect(rows['next_lesson']!['short'], 'zítra: L1 · 1. Chemie · 8:00');
       expect(rows['next_lesson']!['label'], 'Další hodina zítra');
       expect(rows['lunch']!['short'], 'zítra: Neobjednáno');
       // Counts stand next to their icon (a collapsed line is ~250 dp across).
@@ -829,7 +829,7 @@ void main() {
     test('postsChangesOnlyAndMovesWithTheClock', () {
       final n = notifier();
       expect(n.inner.tick(DateTime(2026, 11, 9, 8, 50)), isTrue);
-      expect(lines(n.posted.last).first, startsWith('Další hodina: 2. Fyzika'));
+      expect(lines(n.posted.last).first, startsWith('Další hodina: 105 · 2. Fyzika'));
       // Same minute.
       expect(n.inner.tick(DateTime(2026, 11, 9, 8, 50, 30)), isFalse);
       expect(n.inner.tick(DateTime(2026, 11, 9, 8, 51)), isFalse);

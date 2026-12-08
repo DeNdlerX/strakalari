@@ -6,9 +6,9 @@
 // under Settings → Background ([items]), a row each ([StatusRow], drawn with
 // an icon by the app's own notification layout):
 //
-// - ``next_lesson``: the next lesson still ahead (period, subject, start,
-//   room and teacher, a substitution or room change marked), past today's
-//   last lesson the next school day's first one;
+// - ``next_lesson``: the next lesson still ahead (room first, then period,
+//   subject, start and teacher, a substitution or room change marked), past
+//   today's last lesson the next school day's first one;
 // - ``lunch``: the lunch ordered for today until lunchtime is over (see
 //   [lunchOverAt]), then the next one (the dish as Strava names it,
 //   or "not ordered");
@@ -510,6 +510,7 @@ StatusRow? _nextLessonRow(StatusInputs inputs, DateTime now, String lang) {
       stableBaseline: inputs.stableBaseline,
       stableComplete: inputs.stableComplete,
       lang: lang,
+      splitMeta: true,
     );
     for (final row in rows) {
       if (row['kind'] != 'lesson' || row['status'] == 'cancelled') continue;
@@ -518,10 +519,15 @@ StatusRow? _nextLessonRow(StatusInputs inputs, DateTime now, String lang) {
       if (ahead == 0 && !((row['start'] as int) > nowMin)) {
         continue; // already running or over (or no clock to tell)
       }
-      final parts = ['${row['period']} ${row['subject']}'.trim()];
+      // The room first: it's what you need on the way, and a cut-off line
+      // still shows it.
+      final parts = [
+        if ('${row['room']}'.isNotEmpty) '${row['room']}',
+        '${row['period']} ${row['subject']}'.trim(),
+      ];
       if ((row['start'] as int) >= 0) parts.add(_clock(row['start'] as int));
       parts.addAll([
-        for (final p in [row['meta'], row['badge']])
+        for (final p in [row['teacher'], row['badge']])
           if ('$p'.isNotEmpty) '$p',
       ]);
       final lesson = parts.join(' · ');

@@ -219,7 +219,7 @@ void main() {
       expect([for (final r in content.rows) r.kind], ['next_lesson', 'lunch']);
       // The day's first lesson and today's lunch, not "tomorrow".
       expect(content.rows.first.label, 'Další hodina');
-      expect(content.rows.first.value, startsWith('1. Matematika · 8:00'));
+      expect(content.rows.first.value, startsWith('214 · 1. Matematika · 8:00'));
       expect(content.rows.last.label, 'Oběd dnes');
       expect(content.rows.last.value, 'Oběd 1 - Řízek');
       expect(content.text.split('\n'), [

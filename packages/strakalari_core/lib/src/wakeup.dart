@@ -594,8 +594,9 @@ Map<String, Object?> _lessonRow(
   Map<int, PeriodSlot> slots,
   Map<(int, int), Object?>? stableBaseline,
   bool stableComplete,
-  String lang,
-) {
+  String lang, {
+  bool splitMeta = false,
+}) {
   final active = [
     for (final r in raws)
       if (!isCancelledLesson(r, day)) r,
@@ -668,12 +669,16 @@ Map<String, Object?> _lessonRow(
     'status': rowStatus,
     'start': clock != null ? clock.$1 : -1,
     'end': clock != null ? clock.$2 : -1,
+    if (splitMeta) 'room': rooms,
+    if (splitMeta) 'teacher': teachers,
   };
 }
 
 /// The day's widget rows: lessons in period order with the free periods
 /// between them (from period 1, or 0 when the day has one) as empty
-/// ``"pause"`` rows; lessons without a number come last.
+/// ``"pause"`` rows; lessons without a number come last. [splitMeta] also
+/// gives each lesson its ``"room"`` and ``"teacher"`` (the parts of
+/// ``"meta"``) on their own.
 List<Map<String, Object?>> buildWidgetDayRows(
   List<Object?> lessons,
   DateTime day, {
@@ -681,6 +686,7 @@ List<Map<String, Object?>> buildWidgetDayRows(
   Map<(int, int), Object?>? stableBaseline,
   bool stableComplete = false,
   String? lang,
+  bool splitMeta = false,
 }) {
   lang = (lang ?? getLanguage()) == 'en' ? 'en' : 'cs';
   final clean = [
@@ -713,6 +719,7 @@ List<Map<String, Object?>> buildWidgetDayRows(
             stableBaseline,
             stableComplete,
             lang,
+            splitMeta: splitMeta,
           ),
         );
         continue;
@@ -733,7 +740,8 @@ List<Map<String, Object?>> buildWidgetDayRows(
   }
   for (final raw in unnumbered) {
     rows.add(
-      _lessonRow([raw], day, null, slots, stableBaseline, stableComplete, lang),
+      _lessonRow([raw], day, null, slots, stableBaseline, stableComplete, lang,
+          splitMeta: splitMeta),
     );
   }
   return rows;
