@@ -396,6 +396,7 @@ extension LunchLogic on AppState {
             updateCancelHandledDays(prev, manualRealDays);
       }
       saveDataCache(updates, dataDir: dir);
+      syncAndroidState();
     } catch (exc) {
       // ignore: avoid_print
       print('Warning: could not cache placed orders: $exc');
@@ -425,17 +426,33 @@ extension LunchLogic on AppState {
           '${get('gemini_api_key_encrypted')}' == 'true') {
         rawKey = decryptStrict(rawKey, dataDir: rootDir) ?? '';
       }
-      // Meals with an avoided allergen are never recommended.
-      final menu = withoutAvoidedAllergens(food(), avoidedAllergens(config.data));
-      final model =
-          '${get('gemini_model', 'gemini-3.8-flash') ?? 'gemini-3.8-flash'}';
-      final (_, recOrders) = await recommendLunchesFn(
-        menu,
-        lunchPrefs,
-        rawKey,
-        model: model,
-        language: getLanguage(),
+      // Meals with an avoided allergen or blacklisted word are never recommended.
+      final avoided = avoidedAllergens(config.data);
+      final blacklist = blacklistWords();
+      final menu = withoutBlacklistedMeals(
+        withoutAvoidedAllergens(food(), avoided),
+        blacklist,
       );
+      final model =
+          '${get('gemini_model', defaultGeminiModel) ?? defaultGeminiModel}';
+      final (_, recOrders) = identical(recommendLunchesFn, recommendLunches)
+          ? await recommendLunches(
+              menu,
+              lunchPrefs,
+              rawKey,
+              model: model,
+              language: getLanguage(),
+              avoidedAllergens: avoided,
+              blacklist: blacklist,
+              soups: soups(),
+            )
+          : await recommendLunchesFn(
+              menu,
+              lunchPrefs,
+              rawKey,
+              model: model,
+              language: getLanguage(),
+            );
       if (activeAccountId != tokenAccountId) {
         // Account switched while AI request was in flight: drop stale picks (§6, item 13).
         // ignore: avoid_print
@@ -699,6 +716,15 @@ extension LunchLogic on AppState {
     }
     applyFoodFilter(lunchPrefs);
     return true;
+  }
+
+  /// Updates meal preferences in memory and persists them to `gemini_prompt`
+  /// so Lunches and Settings → AI always share the same prompt.
+  bool setLunchPrefs(String prefs) {
+    lunchPrefs = prefs;
+    final stored = '${get('gemini_prompt', '') ?? ''}';
+    if (stored == prefs) return true;
+    return saveQuiet({'gemini_prompt': prefs});
   }
 
   /// Saves the allergens the diner avoids and re-runs the filter (like a

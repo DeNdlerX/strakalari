@@ -814,6 +814,49 @@ void main() {
       expect(apps[1].excusePendingCalls, greaterThanOrEqualTo(1));
     });
 
+    test('startEarlyStravaRefresh loads the menu after the early Bakaláři run',
+        () async {
+      final cfg = <String, Object?>{
+        'bakalari_url': 'http://127.0.0.1:18080',
+        'bakalari_username': 'student',
+      };
+      final state = AppState(data: {'absence': {'M': 0.0}});
+      state.save(cfg);
+      state.demoMode = false;
+
+      final gate = Completer<void>();
+      final apps = <_PauseProofApp>[];
+      state.createApp = ({onLog, configData}) {
+        final app = _PauseProofApp(
+          configData: Map<String, Object?>.of(cfg),
+          fetchGate: apps.isEmpty ? gate : null,
+        );
+        apps.add(app);
+        return app;
+      };
+      final jobs = <Future<void>>[];
+      state.spawn = (fn, name) {
+        jobs.add(fn());
+      };
+
+      expect(state.startRefresh('bakalari', true), isTrue);
+      // Strava step saved while the Bakaláři run still works: queued.
+      expect(state.startEarlyStravaRefresh(), isTrue);
+      expect(state.pendingEarlyStrava, isTrue);
+      expect(jobs.length, 1);
+
+      gate.complete();
+      while (jobs.isNotEmpty) {
+        final batch = List<Future<void>>.of(jobs);
+        jobs.clear();
+        await Future.wait(batch);
+      }
+
+      expect(state.pendingEarlyStrava, isFalse);
+      expect(state.earlyRefreshInFlight, isFalse);
+      expect(state.runs.map((r) => r['scope']), ['bakalari', 'strava']);
+    });
+
     test('finishWizardRefresh runs immediately when idle and returns false when non-early busy',
         () {
       final state = AppState();

@@ -270,6 +270,70 @@ void main() {
       expect(usedGemini, isTrue);
       expect(orders[day1], 'a&1&0');
     });
+
+    test('gemini auto pre-filters blacklisted meals and sends allergen context',
+        () async {
+      final d1 = czDay(futureBase);
+      final menuWithAllergens = {
+        d1: {
+          'a&1&0': 'Vepřový guláš(01 )',
+          'a&2&0': 'Tvarohové knedlíky(01, 07 )',
+          'a&3&0': 'Kuřecí rizoto(09 )',
+          'a&-1&0': 'x',
+        },
+      };
+      String capturedPrompt = '';
+      Future<GeminiHttpResponse> fake(
+        Uri url, {
+        required Map<String, String> headers,
+        List<int>? body,
+        required Duration timeout,
+      }) async {
+        final decoded = jsonDecode(utf8.decode(body!)) as Map<String, Object?>;
+        capturedPrompt = ((((decoded['contents'] as List).first as Map)['parts']
+                as List)
+            .first as Map)['text'] as String;
+        final text = jsonEncode({
+          'picks': [
+            {'day': d1, 'meal_id': 'a&3&0', 'reason': 'No milk, no pork'},
+          ],
+        });
+        final payload = jsonEncode({
+          'candidates': [
+            {
+              'content': {
+                'parts': [
+                  {'text': text}
+                ]
+              }
+            }
+          ]
+        });
+        return GeminiHttpResponse(200, utf8.encode(payload));
+      }
+
+      final (orders, usedGemini) = await planAutoOrders(
+        menuWithAllergens,
+        {
+          'gemini_auto_enabled': true,
+          'gemini_last_run': '',
+          'gemini_interval_days': 2,
+          'gemini_api_key': 'KEY',
+          'strava_allergens': [7],
+        },
+        blacklist: ['vepř'],
+        soups: {d1: 'Vývar(09 )'},
+        isOpen: (_) => true,
+        geminiTransport: fake,
+      );
+      expect(usedGemini, isTrue);
+      expect(orders[d1], 'a&3&0');
+      expect(capturedPrompt, contains('Kuřecí rizoto'));
+      expect(capturedPrompt, isNot(contains('Vepřový guláš')));
+      expect(capturedPrompt, isNot(contains('Tvarohové knedlíky')));
+      expect(capturedPrompt, contains('7 (Mléko)'));
+      expect(capturedPrompt, contains('Vývar(09 )'));
+    });
   });
 
   group('autoCancelLunches (F3)', () {
@@ -427,6 +491,69 @@ void main() {
         today,
       );
       expect(kept, ['13.11.2026', '22.11.2026', '25.11.2026']);
+    });
+
+    test('autoUnorderAllCancelsEveryOpenOrderedDayUnlessHandled', () async {
+      final d1 = futureBase;
+      final d2 = d1.add(const Duration(days: 1));
+      final d3 = d2.add(const Duration(days: 1));
+      final food = futureMenu();
+      final ordered = {
+        czDay(d1): 'a&1&0',
+        czDay(d2): 'b&1&0',
+        czDay(d3): 'c&-1&0', // already unordered
+      };
+
+      expect(stravaAutoUnorderAllEnabled({}), isFalse);
+      expect(stravaAutoUnorderAllEnabled({'strava_auto_unorder_all': true}),
+          isTrue);
+
+      // Works even when strava_auto_cancel_lunches is false.
+      final cfg = <String, Object?>{
+        'strava_auto_cancel_lunches': false,
+        'strava_auto_unorder_all': true,
+      };
+      final cancels = planAutoCancels(
+        food,
+        cfg,
+        ordered: ordered,
+        isOpen: (_) => true,
+      );
+      expect(cancels, {
+        czDay(d1): 'a&-1&0',
+        czDay(d2): 'b&-1&0',
+      });
+
+      // Manually picked / already-handled day is respected and not cancelled.
+      final respected = planAutoCancels(
+        food,
+        cfg,
+        ordered: ordered,
+        cancelHandled: {czDay(d1)},
+        isOpen: (_) => true,
+      );
+      expect(respected, {czDay(d2): 'b&-1&0'});
+
+      // Closed cutoff skips the day.
+      expect(
+        planAutoCancels(
+          food,
+          cfg,
+          ordered: ordered,
+          isOpen: (d) => d == d2,
+        ),
+        {czDay(d2): 'b&-1&0'},
+      );
+
+      // planAutoOrders never places new orders while auto-unorder-all is on.
+      final (orders, usedGemini) = await planAutoOrders(
+        food,
+        cfg,
+        ordered: {czDay(d1): 'a&1&0'},
+        isOpen: (_) => true,
+      );
+      expect(usedGemini, isFalse);
+      expect(orders, {czDay(d1): 'a&-1&0'});
     });
   });
 }

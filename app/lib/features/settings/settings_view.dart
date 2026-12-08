@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:strakalari_core/strakalari_core.dart' as core;
 
+import 'package:app/features/planner/plan_reserve.dart' show daysText;
 import 'package:app/features/settings/settings_controller.dart';
 import 'package:app/features/settings/morning_brief_card.dart';
 import 'package:app/features/settings/wakeup_card.dart';
@@ -380,7 +381,7 @@ class SettingsView extends StatelessWidget {
       final title = current.length == 1
           ? current.first.$2
           : '${current.first.$2} – ${current.last.$2} · '
-              '${Strings.format('cal_range_days', {'n': current.length})}';
+              '${daysText(current.length)}';
       out[idx] = (title, label, keys);
     }
     return out;

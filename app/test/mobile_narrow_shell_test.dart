@@ -233,6 +233,27 @@ void main() {
       );
     });
 
+    test('backWorksRightAfterSetup', () {
+      // Finishing or skipping the wizard must clear "the wizard is shown":
+      // it made every Back (top arrow and the phone's) do nothing until
+      // the app restarted.
+      for (final close in [
+        (AppState s) => s.wizardFinished(),
+        (AppState s) => s.dismissWizard(),
+      ]) {
+        final state = AppState(configData: {'wizard_step': 0});
+        state.wizardOpened();
+        expect(state.wizardShown, isTrue);
+        close(state);
+        expect(state.wizardShown, isFalse);
+        expect(
+          backTarget(
+              route: 'absences', narrow: true, wizardShown: state.wizardShown),
+          'more',
+        );
+      }
+    });
+
     test('backClosesOpenSettingsSectionFirst', () {
       final state = AppState();
       state.setSettingsSection('accounts');

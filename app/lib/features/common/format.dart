@@ -97,6 +97,14 @@ String shortTime(Object? raw) => core.shortTime(raw);
 /// `helpers.teacher_surname` (the core port); null reads as empty.
 String teacherSurname(Object? fullName) => core.teacherSurname(fullName ?? '');
 
+/// Keeps each part of a `a 1 · b 2 · c 3` line together, so a narrow screen
+/// wraps it only between parts (or after a colon), never leaving a lone
+/// number on the next line. The ` · ` stays at the end of the line.
+String keepPartsTogether(String text) => text
+    .split(' · ')
+    .map((part) => part.replaceAll(RegExp(r'(?<!:) '), '\u00A0'))
+    .join('\u00A0· ');
+
 /// Python `format(x, 'g')`: six significant digits, trailing zeros dropped,
 /// exponent form (`1.23457e+06`) from 1e6 and below 1e-4.
 String gFormat(num x) {

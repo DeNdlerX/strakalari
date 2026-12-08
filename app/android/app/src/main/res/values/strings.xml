@@ -4,4 +4,7 @@
     <string name="strakalari_widget_name">Strakaláři · Rozvrh</string>
     <string name="strakalari_widget_desc">Rozvrh hodin včetně volných hodin</string>
     <string name="strakalari_widget_no_data">Zatím žádná data — otevřete Strakaláře</string>
+    <string name="strakalari_lunches_widget_name">Strakaláři · Obědy</string>
+    <string name="strakalari_lunches_widget_header">Objednané obědy</string>
+    <string name="strakalari_lunches_widget_desc">Nadcházející objednané školní obědy</string>
 </resources>

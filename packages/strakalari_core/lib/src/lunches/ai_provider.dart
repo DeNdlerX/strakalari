@@ -22,6 +22,9 @@ abstract interface class AiLunchAdvisor {
     Map<Object?, Object?> foodData,
     String preferences, {
     String language = 'cs',
+    Set<int> avoidedAllergens = const {},
+    Iterable<String> blacklist = const [],
+    Map<String, String> soups = const {},
     bool allowFallback = true,
   });
 }
@@ -47,6 +50,9 @@ class GeminiLunchAdvisor implements AiLunchAdvisor {
     Map<Object?, Object?> foodData,
     String preferences, {
     String language = 'cs',
+    Set<int> avoidedAllergens = const {},
+    Iterable<String> blacklist = const [],
+    Map<String, String> soups = const {},
     bool allowFallback = true,
   }) async {
     final (summary, orders) = await recommendLunches(
@@ -55,6 +61,9 @@ class GeminiLunchAdvisor implements AiLunchAdvisor {
       apiKey,
       model: model,
       language: language,
+      avoidedAllergens: avoidedAllergens,
+      blacklist: blacklist,
+      soups: soups,
       timeout: timeout,
       retries: retries,
       allowFallback: allowFallback,

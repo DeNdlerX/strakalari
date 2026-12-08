@@ -110,7 +110,7 @@ Pokud aplikace vůbec nenaběhne, přiložte soubory `log.txt` a `console.log`. 
 | macOS | `~/Library/Application Support/Strakalari` |
 | Linux | `~/.config/strakalari` |
 
-V těchto souborech už hesla ani jména odstraněná nejsou, takže je před odesláním projděte.
+Tyto soubory nejsou úplně očištěné a issue jsou veřejné: projděte je a před přiložením smažte jména, adresu školy a všechno osobní.
 </details>
 
 ## Soukromí

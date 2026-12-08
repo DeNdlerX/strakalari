@@ -46,8 +46,13 @@ import '../storage/helpers.dart';
 import 'audit.dart' as audit;
 import 'cancel.dart';
 import 'excuse_history.dart';
+import '../bakalari/session_store.dart' show BakalariSessionPool;
 import '../error_report.dart'
-    show allAccountSensitiveValues, redactValues, secretValues;
+    show
+        allAccountSensitiveValues,
+        redactCookieHeaders,
+        redactValues,
+        secretValues;
 import '../i18n.dart';
 
 /// Resolved lunch cutoff `HH:MM` (`school_presets.resolve_lunch_cutoff`,
@@ -749,8 +754,13 @@ class Strakalari implements RefreshApp {
         }
         _logSecrets = secrets;
       }
-      final secrets = _logSecrets ?? const <String>{};
-      return secrets.isEmpty ? message : redactValues(message, secrets);
+      // Session cookies renew during a run: always take the live ones.
+      final secrets = {
+        ...?_logSecrets,
+        ...BakalariSessionPool.instance.activeCookieValues(),
+      };
+      return redactCookieHeaders(
+          secrets.isEmpty ? message : redactValues(message, secrets));
     } on Object {
       // Fail closed: never write it raw.
       return '(log line withheld: redaction failed)';
@@ -783,6 +793,7 @@ class Strakalari implements RefreshApp {
       File(logFile).writeAsStringSync(
           toPlatformNewlines('[$stamp] $message\n\n'),
           mode: FileMode.append, encoding: utf8);
+      restrictToOwner(logFile);
     } on Object catch (e) {
       print('Warning: Could not write to log file: $e');
     }
@@ -1190,13 +1201,31 @@ class Strakalari implements RefreshApp {
       for (final e in orders.entries)
         if (!e.value.contains('&-1&')) e,
     ];
-    for (final item in items) {
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
       var day = item.key;
       var mealId = item.value;
       if (_isCancelled()) {
-        writeLog('Strava ordering cancelled by user.');
-        skipped.add(day);
-        break;
+        // Never save part of a cancelled run: drop what was staged.
+        writeLog('Strava ordering cancelled by user — nothing was saved.');
+        if (client.clicksMade > 0) {
+          try {
+            client.restoreOriginal(failed, originalOrdered);
+          } on Object catch (e) {
+            writeLog('Warning: could not restore the original lunch '
+                'selection (${e.runtimeType}: $e) — check Strava.');
+          }
+        }
+        _recordPersisted(client, succeeded.cast<Map<String, Object?>>(),
+            originalOrdered);
+        for (final p in succeeded) {
+          final pickDay = '${(p as Map)['day']}';
+          if (!lastOrderedDays.contains(pickDay)) skipped.add(pickDay);
+        }
+        for (final rest in items.skip(i)) {
+          skipped.add(rest.key);
+        }
+        return false;
       }
       late final DateTime dayDate;
       try {
@@ -1964,7 +1993,10 @@ class Strakalari implements RefreshApp {
             isCancelNotice(lesson['notice'])) {
           continue;
         }
-        final lessonNum = extractLessonNum(lesson['time']);
+        // A time without the period ("8:00 - 8:45") falls back to the
+        // period the parser derived from hourIndex.
+        final lessonNum = extractLessonNum(lesson['time']) ??
+            int.tryParse('${lesson['period'] ?? ''}'.trim());
         if (lessonNum == null) continue;
         if (ignoredPts.isNotEmpty) {
           // Same period derivation as the UI task keys

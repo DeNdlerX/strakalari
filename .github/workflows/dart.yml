@@ -607,7 +607,7 @@ jobs:
   # and the MSIX artifact is uploaded in Partner Center by hand.
   publish-store:
     name: Publish to Microsoft Store
-    needs: [meta, build-flutter-msix]
+    needs: [dart, dart-macos-locks, meta, build-flutter-msix]
     if: needs.meta.outputs.release == 'true' && needs.meta.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:

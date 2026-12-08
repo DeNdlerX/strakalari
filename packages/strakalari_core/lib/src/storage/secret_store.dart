@@ -106,8 +106,31 @@ Uint8List getKey(String dataDir) {
   final lock = InterProcessLock(p.join(dataDir, '$keyFile.lock'));
   final locked = lock.acquire(timeoutS: 10);
   try {
-    final key = _loadOrCreate(dataDir);
+    // Unlocked, only an existing key may be used: creating one could race
+    // the other process into a second, different key.
+    final key = _loadOrCreate(dataDir, create: locked);
+    if (key == null) {
+      throw FileSystemException(
+          'the password key is locked by another process',
+          p.join(dataDir, keyFile));
+    }
     _cache[dataDir] = key;
+    return key;
+  } finally {
+    if (locked) lock.release();
+  }
+}
+
+/// The Fernet key for [dataDir] when one exists, else null (never creates
+/// one). For decrypt fallbacks: a missing key cannot decrypt anything.
+Uint8List? existingKey(String dataDir) {
+  final cached = _cache[dataDir];
+  if (cached != null && cached.isNotEmpty) return cached;
+  final lock = InterProcessLock(p.join(dataDir, '$keyFile.lock'));
+  final locked = lock.acquire(timeoutS: 10);
+  try {
+    final key = _loadOrCreate(dataDir, create: false);
+    if (key != null) _cache[dataDir] = key;
     return key;
   } finally {
     if (locked) lock.release();
@@ -172,7 +195,8 @@ Uint8List _androidLoadOrCreate(
   return key;
 }
 
-Uint8List _loadOrCreate(String dataDir) {
+/// The key of [dataDir]; null only when none exists and not [create].
+Uint8List? _loadOrCreate(String dataDir, {bool create = true}) {
   final path = p.join(dataDir, keyFile);
   Uint8List? fileKey = _readFile(path);
   if (fileKey != null && !Fernet.isValidKeyBytes(fileKey)) {
@@ -181,10 +205,18 @@ Uint8List _loadOrCreate(String dataDir) {
     fileKey = null;
   }
   final android = _androidKeystore();
-  if (android != null) return _androidLoadOrCreate(dataDir, fileKey, android);
+  if (android != null) {
+    if (!create &&
+        fileKey == null &&
+        _readFile(p.join(dataDir, wrappedFile)) == null) {
+      return null;
+    }
+    return _androidLoadOrCreate(dataDir, fileKey, android);
+  }
   final backend = _desktopBackend();
   if (backend == null) {
     if (fileKey == null) {
+      if (!create) return null;
       fileKey = Fernet.generateKey();
       _writeFile(path, fileKey);
     }
@@ -212,6 +244,7 @@ Uint8List _loadOrCreate(String dataDir) {
     }
     return stored;
   }
+  if (fileKey == null && !create) return null;
   final key = fileKey ?? Fernet.generateKey();
   if (_toStore(backend, name, key)) {
     if (fileKey != null) _removeFile(path);
@@ -246,6 +279,9 @@ List<int> _trimAscii(Uint8List bytes) {
 void _writeFile(String path, Uint8List key) {
   final tmpPath = '$path.tmp-$pid';
   try {
+    // Owner-only before the key is in it (the rename keeps the mode).
+    File(tmpPath).createSync();
+    restrictToOwner(tmpPath);
     File(tmpPath).writeAsBytesSync(key, flush: true);
     // `os.replace`: never deletes the target first.
     File(tmpPath).renameSync(path);

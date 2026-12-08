@@ -169,9 +169,26 @@ void _setMacos(String service, String account, String password,
   }
   try {
     // `-U` updates an existing item (mirrors `set_password` overwrite).
+    // The key must never be on the command line (`ps` shows it to every
+    // user): `security -i` reads the command from stdin, which a small
+    // `sh` pipe fills from same-user-only environment variables (the
+    // `KeyStore` interface is synchronous, and `Process.runSync` takes no
+    // stdin). Quotes and backslashes are escaped for `security`'s parser.
+    String quoted(String v) => v.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
     final result = Process.runSync(
-      exe,
-      ['add-generic-password', '-U', '-s', service, '-a', account, '-w', password],
+      'sh',
+      [
+        '-c',
+        'printf \'add-generic-password -U -s "%s" -a "%s" -w "%s"\\n\' '
+            '"\$STRAKALARI_SERVICE" "\$STRAKALARI_USER" "\$STRAKALARI_SECRET" '
+            '| "\$STRAKALARI_SECURITY" -i',
+      ],
+      environment: {
+        'STRAKALARI_SECURITY': exe,
+        'STRAKALARI_SERVICE': quoted(service),
+        'STRAKALARI_USER': quoted(account),
+        'STRAKALARI_SECRET': quoted(password),
+      },
     );
     if (result.exitCode != 0) {
       throw KeyStoreUnavailable(

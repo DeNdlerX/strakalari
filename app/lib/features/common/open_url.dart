@@ -36,7 +36,12 @@ Future<bool> openUrl(String url,
   final clean = url.trim();
   if (clean.isEmpty) return false;
   final uri = Uri.tryParse(clean);
-  if (uri == null) return false;
+  // Web links and the Windows settings page only: a `file:` path or an
+  // unknown scheme (the update URL comes from the network) would run it.
+  if (uri == null ||
+      !const {'http', 'https', 'ms-settings'}.contains(uri.scheme.toLowerCase())) {
+    return false;
+  }
   try {
     final ok = launcher != null
         ? await launcher(uri)

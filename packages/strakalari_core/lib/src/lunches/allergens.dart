@@ -11,6 +11,48 @@ const List<int> allergenNumbers = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, //
 ];
 
+/// EU Regulation 1169/2011 Annex II allergen names (Czech).
+const Map<int, String> allergenNamesCs = {
+  1: 'Obiloviny s lepkem',
+  2: 'Korýši',
+  3: 'Vejce',
+  4: 'Ryby',
+  5: 'Arašídy',
+  6: 'Sója',
+  7: 'Mléko',
+  8: 'Skořápkové plody',
+  9: 'Celer',
+  10: 'Hořčice',
+  11: 'Sezam',
+  12: 'Oxid siřičitý a siřičitany',
+  13: 'Vlčí bob (lupina)',
+  14: 'Měkkýši',
+};
+
+/// EU Regulation 1169/2011 Annex II allergen names (English).
+const Map<int, String> allergenNamesEn = {
+  1: 'Cereals with gluten',
+  2: 'Crustaceans',
+  3: 'Eggs',
+  4: 'Fish',
+  5: 'Peanuts',
+  6: 'Soy',
+  7: 'Milk',
+  8: 'Tree nuts',
+  9: 'Celery',
+  10: 'Mustard',
+  11: 'Sesame',
+  12: 'Sulphur dioxide and sulphites',
+  13: 'Lupin',
+  14: 'Molluscs',
+};
+
+/// Localized EU allergen name for [number] (1–14), or `'$number'` if unknown.
+String allergenName(int number, {String language = 'cs'}) {
+  final map = language == 'en' ? allergenNamesEn : allergenNamesCs;
+  return map[number] ?? '$number';
+}
+
 /// Trailing allergen list: "(1,3,7)", "(01, 1a, 07 )".
 final RegExp _trailingCodes =
     RegExp(r'\(\s*(\d{1,2}[a-z]?(?:\s*,\s*\d{1,2}[a-z]?)*)\s*\)\s*$');

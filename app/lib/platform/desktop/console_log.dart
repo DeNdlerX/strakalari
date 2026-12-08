@@ -25,8 +25,9 @@ String scrubConsoleLine(String line) {
 
 /// A line-buffered append handle on `console.log` (each line is flushed and scrubbed).
 class ConsoleLog {
-  ConsoleLog._(this._file);
-  final RandomAccessFile _file;
+  ConsoleLog._(this._path, this._file);
+  final String _path;
+  RandomAccessFile _file;
   String Function(String)? scrubber;
 
   void writeln(String line) {
@@ -34,9 +35,21 @@ class ConsoleLog {
       final clean = scrubber != null ? scrubber!(line) : scrubConsoleLine(line);
       _file.writeStringSync('$clean\n');
       _file.flushSync();
+      // The tray app runs for weeks: rotate while running, not only at start.
+      if (_file.lengthSync() > consoleLogMaxBytes) _rotate();
     } catch (_) {
       // stdio must never break the app.
     }
+  }
+
+  void _rotate() {
+    _file.closeSync();
+    try {
+      File(_path).renameSync('$_path.old');
+    } on FileSystemException {
+      // Keep appending to the full file; a later line retries.
+    }
+    _file = File(_path).openSync(mode: FileMode.append);
   }
 
   void close() {
@@ -59,7 +72,7 @@ ConsoleLog? openConsoleLog(String dataDir, {DateTime? now}) {
     } on FileSystemException {
       // Missing, or another process is rotating it.
     }
-    final log = ConsoleLog._(File(path).openSync(mode: FileMode.append));
+    final log = ConsoleLog._(path, File(path).openSync(mode: FileMode.append));
     final t = now ?? clock.now();
     String two(int n) => n.toString().padLeft(2, '0');
     log.writeln('\n=== ${t.year}-${two(t.month)}-${two(t.day)} '

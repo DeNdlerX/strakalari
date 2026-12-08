@@ -13,7 +13,8 @@ import '../l10n/strings.dart';
 import '../widgets/account_switcher.dart';
 import '../widgets/error_boundary.dart';
 import '../widgets/error_dialog.dart';
-import '../widgets/overlays.dart' show appSnack, tutorialLayer, TutorialAnchor;
+import '../widgets/overlays.dart'
+    show appSnack, TutorialAnchor, TutorialLayerHost;
 import 'router.dart';
 import 'theme.dart';
 
@@ -305,13 +306,11 @@ class AppScaffold extends ConsumerWidget {
       ),
     );
 
-    final bubble = tutorialLayer(appState, context, tok, narrow);
-
     final contentArea = Stack(
       fit: StackFit.expand,
       children: [
         paddedContent,
-        ?bubble,
+        TutorialLayerHost(state: appState, tok: tok, narrow: narrow),
       ],
     );
 
@@ -358,9 +357,11 @@ class AppScaffold extends ConsumerWidget {
             }
           },
         },
+        // Shortcuts only see key events from a focused descendant: take
+        // focus when nothing else has it, or they stop working.
         child: Focus(
-          autofocus: false,
-          canRequestFocus: false,
+          autofocus: true,
+          skipTraversal: true,
           child: scaffold,
         ),
       );

@@ -18,7 +18,7 @@
   "absence_plan_reserve_pct": 10.0,
   "cache_ttl_hours": 24,
   "page_load_timeout_s": 60.0,
-  "gemini_model": "gemini-3.8-flash",
+  "gemini_model": "gemini-4-hydrogen",
   "late_income_excuses": [
     {"name": "Dopravní komplikace", "text": "Dobrý den, omluvte prosím pozdní příchod z důvodu dopravních komplikací.\nDěkuji\n"},
     {"name": "Lékař", "text": "Dobrý den, omluvte prosím pozdní příchod z důvodu návštěvy lékaře.\nDěkuji\n"}
@@ -48,6 +48,7 @@
   "default_excuse_selection": "first",
   "strava_order_mode": "confirm",
   "strava_auto_cancel_lunches": true,
+  "strava_auto_unorder_all": false,
   "strava_allergens": [],
   "background_refresh": true,
   "automation_paused": false,

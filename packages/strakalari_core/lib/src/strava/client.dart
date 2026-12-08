@@ -376,8 +376,9 @@ class StravaClientBase {
     if (stravaPassword.trim().isEmpty) {
       throw UserError(t('strava_missing_password'));
     }
-    if (apiRoot(stravaUrl).startsWith('http://')) {
-      log('Warning: Strava URL uses plain http:// — credentials will travel unencrypted.');
+    if (isPlainHttpRemote(apiRoot(stravaUrl))) {
+      throw UserError(t('insecure_http_login',
+          args: {'host': Uri.parse(apiRoot(stravaUrl)).host}));
     }
     final reply = await _post('/api/login', {
       'cislo': stravaId,

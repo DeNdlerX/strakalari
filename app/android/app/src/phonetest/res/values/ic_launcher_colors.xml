@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The phonetest flavor's icon is blue instead of orange, so it is
+         easy to tell apart from the store app on the same phone. -->
+    <color name="ic_launcher_background">#4A8FE7</color>
+</resources>

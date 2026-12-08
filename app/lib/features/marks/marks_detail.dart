@@ -396,8 +396,7 @@ extension _MarksDetail on MarksView {
               SizedBox(
                 width: 90,
                 child: TextFormField(
-                  key: ValueKey(
-                      'need-weight:${summary.name}:$weightText'),
+                  key: ValueKey('need-weight:${summary.name}'),
                   initialValue: weightText,
                   decoration: InputDecoration(
                     labelText: Strings.get('marks_weight'),
@@ -408,7 +407,8 @@ extension _MarksDetail on MarksView {
                   keyboardType:
                       const TextInputType.numberWithOptions(
                           decimal: true),
-                  onFieldSubmitted: (v) =>
+                  // Live: phone number pads have no Enter key.
+                  onChanged: (v) =>
                       c.setMarksCalc(summary.name, weight: v),
                 ),
               ),
@@ -573,13 +573,12 @@ extension _MarksDetail on MarksView {
     final t = tokens;
     const gKey = 'marks:edit:grade';
     const wKey = 'marks:edit:weight';
-    final gradeCtrl = TextEditingController(
-        text: c.draft(gKey, row.text));
-    final weightCtrl = TextEditingController(
-        text: c.draft(wKey, formatWeight(row.weight)));
+    final gradeFallback = row.text;
+    final weightFallback = formatWeight(row.weight);
 
     void save() {
-      final typed = (gradeCtrl.text, weightCtrl.text);
+      final typed =
+          (c.draft(gKey, gradeFallback), c.draft(wKey, weightFallback));
       c.clearDrafts('marks:edit:');
       if (!c.predictEdit(
           summary.name, row.key, typed.$1, typed.$2)) {
@@ -604,8 +603,10 @@ extension _MarksDetail on MarksView {
       child: Row(
         children: [
           Expanded(
-              child: TextField(
-            controller: gradeCtrl,
+              child: _DraftField(
+            controller: c,
+            draftKey: gKey,
+            fallback: gradeFallback,
             autofocus: true,
             decoration: InputDecoration(
               labelText: Strings.get('marks_mark'),
@@ -613,13 +614,15 @@ extension _MarksDetail on MarksView {
               filled: true,
               fillColor: t.surface,
             ),
-            onSubmitted: (_) => save(),
+            onSubmitted: save,
           )),
           const SizedBox(width: 4),
           SizedBox(
               width: 80,
-              child: TextField(
-                controller: weightCtrl,
+              child: _DraftField(
+                controller: c,
+                draftKey: wKey,
+                fallback: weightFallback,
                 decoration: InputDecoration(
                   labelText: Strings.get('marks_weight'),
                   isDense: true,
@@ -629,7 +632,7 @@ extension _MarksDetail on MarksView {
                 keyboardType:
                     const TextInputType.numberWithOptions(
                         decimal: true),
-                onSubmitted: (_) => save(),
+                onSubmitted: save,
               )),
           IconButton(
               icon: Icon(Icons.check,
@@ -651,18 +654,14 @@ extension _MarksDetail on MarksView {
     final t = tokens;
     final gKey = 'marks:add:grade:${summary.name}';
     final wKey = 'marks:add:weight:${summary.name}';
-    final gradeCtrl =
-        TextEditingController(text: c.draft(gKey));
-    final weightCtrl = TextEditingController(
-        text: c.draft(
-            wKey, formatWeight(defaultWeight(summary))));
+    final weightFallback = formatWeight(defaultWeight(summary));
 
     void add() {
-      final typed = gradeCtrl.text;
+      final typed = c.draft(gKey);
       // Cleared before the add re-renders, so the fresh field is empty.
-      c.drafts.remove(gKey);
+      c.setDraft(gKey, '');
       if (!c.predictAdd(
-          summary.name, typed, weightCtrl.text)) {
+          summary.name, typed, c.draft(wKey, weightFallback))) {
         c.setDraft(gKey, typed);
         _snack(context, Strings.get('marks_invalid'));
       }
@@ -671,8 +670,9 @@ extension _MarksDetail on MarksView {
     return Row(
       children: [
         Expanded(
-            child: TextField(
-          controller: gradeCtrl,
+            child: _DraftField(
+          controller: c,
+          draftKey: gKey,
           decoration: InputDecoration(
             labelText: Strings.get('marks_mark'),
             hintText: summary.scale == 'percent'
@@ -682,13 +682,15 @@ extension _MarksDetail on MarksView {
             filled: true,
             fillColor: t.surface,
           ),
-          onSubmitted: (_) => add(),
+          onSubmitted: add,
         )),
         const SizedBox(width: 6),
         SizedBox(
             width: 80,
-            child: TextField(
-              controller: weightCtrl,
+            child: _DraftField(
+              controller: c,
+              draftKey: wKey,
+              fallback: weightFallback,
               decoration: InputDecoration(
                 labelText: Strings.get('marks_weight'),
                 isDense: true,
@@ -698,7 +700,7 @@ extension _MarksDetail on MarksView {
               keyboardType:
                   const TextInputType.numberWithOptions(
                       decimal: true),
-              onSubmitted: (_) => add(),
+              onSubmitted: add,
             )),
         const SizedBox(width: 6),
         ElevatedButton.icon(
@@ -852,4 +854,61 @@ class _TrendChartPainter extends CustomPainter {
     }
     return false;
   }
+}
+
+/// A text field whose text lives in the marks drafts: typing survives
+/// rebuilds (one controller per field, disposed with it), and a draft set
+/// elsewhere (the "use planned weight" button, a cleared form) shows up.
+class _DraftField extends StatefulWidget {
+  final MarksController controller;
+  final String draftKey;
+  final String fallback;
+  final InputDecoration decoration;
+  final TextInputType? keyboardType;
+  final bool autofocus;
+  final VoidCallback onSubmitted;
+
+  const _DraftField({
+    required this.controller,
+    required this.draftKey,
+    this.fallback = '',
+    required this.decoration,
+    this.keyboardType,
+    this.autofocus = false,
+    required this.onSubmitted,
+  });
+
+  @override
+  State<_DraftField> createState() => _DraftFieldState();
+}
+
+class _DraftFieldState extends State<_DraftField> {
+  late final TextEditingController _text = TextEditingController(
+      text: widget.controller.draft(widget.draftKey, widget.fallback));
+
+  @override
+  void didUpdateWidget(_DraftField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final want = widget.controller.draft(widget.draftKey, widget.fallback);
+    if (want != _text.text) {
+      _text.value = TextEditingValue(
+          text: want, selection: TextSelection.collapsed(offset: want.length));
+    }
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: _text,
+        autofocus: widget.autofocus,
+        decoration: widget.decoration,
+        keyboardType: widget.keyboardType,
+        onChanged: (v) => widget.controller.setDraft(widget.draftKey, v),
+        onSubmitted: (_) => widget.onSubmitted(),
+      );
 }

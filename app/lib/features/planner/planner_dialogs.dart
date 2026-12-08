@@ -226,6 +226,21 @@ class _PlanDayDialogState extends State<PlanDayDialog> {
         .toList();
   }
 
+  /// The day's lunch cancel cutoff (`d.m. HH:MM`), '—' when unknown.
+  String _lunchDeadline() {
+    try {
+      final cfg = widget.controller.config.cast<String, Object?>();
+      final at = core.lunchOrderDeadline(
+          _d(widget.day),
+          core.resolveLunchCutoff(cfg),
+          core.effectiveCalendar(cfg, clip: false).dates);
+      String two(int n) => n.toString().padLeft(2, '0');
+      return '${at.day}.${at.month}. ${two(at.hour)}:${two(at.minute)}';
+    } catch (_) {
+      return '—';
+    }
+  }
+
   String _slotSubtitle(PickerSlot slot) {
     final parts = <String>[];
     if (slot.past) {
@@ -394,7 +409,8 @@ class _PlanDayDialogState extends State<PlanDayDialog> {
                   }),
                 ),
               if (widget.stravaOn && !orderOpen)
-                Text(Strings.format('lunch_cannot_cancel', {'deadline': '—'})),
+                Text(Strings.format(
+                    'lunch_cannot_cancel', {'deadline': _lunchDeadline()})),
               ...impactWidgets(impacts),
             ],
           ),

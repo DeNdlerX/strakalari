@@ -24,7 +24,7 @@
         "Den 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš",
         "en"
       ],
-      "expected": "You are a lunch picker assistant. User preferences: 'no pork'.\nPick the single best meal for each day from this menu:\nDen 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš\n\nAnswer with bullet points explaining the nutritional benefits and end with a valid JSON block ```json {\"DD.MM.YYYY\": \"meal_ID\"} ```."
+      "expected": "You are a lunch picker assistant. User preferences: 'no pork'.\nPick the single best meal for each day from this menu:\nDen 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš\n\nFor each day give the day (DD.MM.YYYY), the meal ID exactly as listed and a short reason explaining its nutritional benefits."
     },
     {
       "fn": "buildPrompt",
@@ -33,7 +33,7 @@
         "Den 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš",
         "cs"
       ],
-      "expected": "Jsi asistent pro výběr obědů. Uživatel má preference: 'bez vepřového'.\nVyber pro každý den jedno nejvhodnější jídlo z následující nabídky:\nDen 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš\n\nOdpověz ve formátu odrážek s českým vysvětlením nutričních výhod a na konci uveď platný JSON blok ```json {\"DD.MM.YYYY\": \"ID_jidla\"} ```."
+      "expected": "Jsi asistent pro výběr obědů. Uživatel má preference: 'bez vepřového'.\nVyber pro každý den jedno nejvhodnější jídlo z následující nabídky:\nDen 07.09.2026:\n  ID: table0&1&101 | Kuřecí řízek s bramborem\n  ID: table0&1&102 | Smažený sýr s hranolky\n\nDen 08.09.2026:\n  ID: table0&1&201 | Hovězí guláš\n\nPro každý den uveď den (DD.MM.YYYY), ID jídla přesně podle nabídky a krátké české zdůvodnění jeho nutričních výhod."
     },
     {
       "fn": "parseRecommendationResponse",

@@ -95,6 +95,8 @@ Future<void> showErrorDialog(
               ],
             ];
             return AlertDialog(
+              // Landscape phones are too short for the log box: scroll.
+              scrollable: true,
               backgroundColor: tok.card,
               title: Row(
                 spacing: 8,

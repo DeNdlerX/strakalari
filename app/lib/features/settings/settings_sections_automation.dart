@@ -94,6 +94,18 @@ extension _SettingsAutomationSections on SettingsView {
                 },
               ),
               _Hint(Strings.get('auto_cancel_lunches_hint')),
+              SwitchListTile(
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                key: const Key('rule:auto_unorder_all'),
+                title: Text(Strings.get('auto_unorder_all_label')),
+                value: c.get('strava_auto_unorder_all', false) == true,
+                onChanged: (v) async {
+                  await c.commitAutoUnorderAll(v);
+                  onChanged?.call();
+                },
+              ),
+              _Hint(Strings.get('auto_unorder_all_hint')),
               _RefreshScheduleSection(
                 controller: c,
                 sharedScopeCaption: _sharedScopeCaption(),
@@ -305,16 +317,116 @@ extension _SettingsAutomationSections on SettingsView {
   // -- AI ------------------------------------------------------------------------------------------------
   List<Widget> _ai(BuildContext context) {
     final c = controller;
+    final tok = tokensOf(context);
     final hasKey = '${c.get('gemini_api_key', '')}'.isNotEmpty;
+    final autoOrderOn = '${c.get('strava_order_mode', 'confirm')}' == 'auto';
+    final aiAutoOn = c.get('gemini_auto_enabled', false) == true;
     final aiRes = _testResultCard(context, 'ai');
     final sharedScope = _sharedScopeCaption();
     final accScope = _accountScopeCaption();
+    final interval = core.clampGeminiInterval(
+      c.get('gemini_interval_days', core.geminiIntervalDefault),
+    );
+    final intervalChoices = <int>[
+      1,
+      2,
+      3,
+      7,
+      if (!const [1, 2, 3, 7].contains(interval)) interval,
+    ]..sort();
+
     return [
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
-              spacing: 20,
+            spacing: 12,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?accScope,
+              SwitchListTile(
+                key: const Key('ai:auto_order'),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(Strings.get('lunch_auto_order_switch')),
+                value: autoOrderOn,
+                onChanged: (v) async {
+                  await c.commitMode(
+                      'strava_order_mode', v ? 'auto' : 'confirm', 'confirm');
+                  onChanged?.call();
+                },
+              ),
+              SwitchListTile(
+                key: const Key('ai:auto_enable'),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: Text(Strings.get('ai_auto_enable')),
+                value: aiAutoOn,
+                onChanged: (v) {
+                  c.saveQuiet({'gemini_auto_enabled': v});
+                  onChanged?.call();
+                },
+              ),
+              if (aiAutoOn && !autoOrderOn)
+                Text(
+                  Strings.get('ai_auto_needs_order_mode'),
+                  style: TextStyle(color: tok.yellow, fontSize: tok.fsSmall),
+                ),
+              AutosaveField(
+                  controller: c,
+                  label: Strings.get('ai_prompt'),
+                  draftKey: 'ai:prompt',
+                  configKey: 'gemini_prompt',
+                  fallback: '${c.get('gemini_prompt', '')}',
+                  multiline: true,
+                  hint: Strings.get('ai_prompt_hint')),
+              if (aiAutoOn) ...[
+                AutosaveField(
+                  controller: c,
+                  label: Strings.get('ai_interval'),
+                  draftKey: 'ai:interval',
+                  configKey: 'gemini_interval_days',
+                  fallback: '$interval',
+                  hint: Strings.get('ai_interval_hint'),
+                  parse: (raw) {
+                    final v = int.tryParse(raw.replaceAll(',', '.'));
+                    if (v == null) {
+                      throw FormatException('bad number');
+                    }
+                    return v.clamp(1, 30);
+                  },
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final d in intervalChoices)
+                      ChoiceChip(
+                        key: Key('ai:interval:chip:$d'),
+                        label: Text(
+                          Strings.format('lunch_interval_days_chip', {'n': d}),
+                        ),
+                        selected: interval == d,
+                        visualDensity: VisualDensity.compact,
+                        labelStyle: TextStyle(fontSize: tok.fsTiny),
+                        onSelected: (_) {
+                          c.clearDrafts('ai:interval');
+                          c.save({'gemini_interval_days': d});
+                          onChanged?.call();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            spacing: 14,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ?sharedScope,
@@ -327,98 +439,78 @@ extension _SettingsAutomationSections on SettingsView {
                   hint: hasKey
                       ? Strings.get('key_saved_hint')
                       : Strings.get('secret_empty')),
-              _Hint(Strings.get('ai_key_steps')),
-              AutosaveField(
-                  controller: c,
-                  label: Strings.get('gemini_model'),
-                  draftKey: 'ai:model',
-                  configKey: 'gemini_model',
-                  fallback:
-                      '${c.get('gemini_model', 'gemini-3.8-flash')}'),
-              _Hint(Strings.get('ai_model_hint')),
+              if (!hasKey) _Hint(Strings.get('ai_key_steps')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                      onPressed: () {
+                        final ov = <String, Object?>{};
+                        if (c.draft('ai:key').trim().isNotEmpty) {
+                          ov['gemini_api_key'] = c.draft('ai:key');
+                        }
+                        final model = c
+                            .draft('ai:model',
+                                '${c.get('gemini_model', core.defaultGeminiModel)}')
+                            .trim();
+                        if (model.isNotEmpty) ov['gemini_model'] = model;
+                        final ok = c.testConnection('ai', ov);
+                        appSnack(context,
+                            Strings.get(ok ? 'testing' : 'already_running'));
+                        onChanged?.call();
+                      },
+                      child: Text(Strings.get('wiz_test_key'))),
+                  if (!hasKey)
+                    OutlinedButton.icon(
+                      onPressed: () => openUrl(aiStudioUrl),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: Text(Strings.get('ai_key_link')),
+                    ),
+                  if (hasKey)
+                    OutlinedButton(
+                      onPressed: () {
+                        c.save({
+                          'gemini_api_key': '',
+                          'gemini_api_key_encrypted': false
+                        });
+                        c.clearDrafts('ai:');
+                        onChanged?.call();
+                      },
+                      child: Text(Strings.get('delete')),
+                    ),
+                ],
+              ),
+              Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  key: const Key('ai:model_advanced'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 8),
+                  title: Text(
+                    Strings.get('ai_model_advanced'),
+                    style: TextStyle(color: tok.muted, fontSize: tok.fsSmall),
+                  ),
+                  children: [
+                    AutosaveField(
+                        controller: c,
+                        label: Strings.get('gemini_model'),
+                        draftKey: 'ai:model',
+                        configKey: 'gemini_model',
+                        fallback:
+                            '${c.get('gemini_model', core.defaultGeminiModel)}'),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _Hint(Strings.get('ai_model_hint')),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
-      ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-              spacing: 20,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ?accScope,
-              SwitchListTile(
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: Text(Strings.get('ai_auto_enable')),
-                value: c.get('gemini_auto_enabled', false) == true,
-                onChanged: (v) {
-                  c.saveQuiet({'gemini_auto_enabled': v});
-                  onChanged?.call();
-                },
-              ),
-              _Hint(Strings.get('ai_auto_hint')),
-              AutosaveField(
-                  controller: c,
-                  label: Strings.get('ai_prompt'),
-                  draftKey: 'ai:prompt',
-                  configKey: 'gemini_prompt',
-                  fallback: '${c.get('gemini_prompt', '')}',
-                  multiline: true,
-                  hint: Strings.get('ai_prompt_hint')),
-              AutosaveField(
-                controller: c,
-                label: Strings.get('ai_interval'),
-                draftKey: 'ai:interval',
-                configKey: 'gemini_interval_days',
-                fallback: '${c.get('gemini_interval_days', 2)}',
-                hint: Strings.get('ai_interval_hint'),
-                parse: (raw) {
-                  final v =
-                      int.tryParse(raw.replaceAll(',', '.'));
-                  if (v == null) {
-                    throw FormatException('bad number');
-                  }
-                  return v.clamp(1, 30);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-      Wrap(
-        spacing: 8,
-        children: [
-          OutlinedButton(
-              onPressed: () {
-                final ov = <String, Object?>{};
-                if (c.draft('ai:key').trim().isNotEmpty) {
-                  ov['gemini_api_key'] = c.draft('ai:key');
-                }
-                final model = c
-                    .draft('ai:model',
-                        '${c.get('gemini_model', 'gemini-3.8-flash')}')
-                    .trim();
-                if (model.isNotEmpty) ov['gemini_model'] = model;
-                final ok = c.testConnection('ai', ov);
-                appSnack(context, Strings.get(ok ? 'testing' : 'already_running'));
-                onChanged?.call();
-              },
-              child: Text(Strings.get('wiz_test_key'))),
-          if (hasKey)
-            OutlinedButton(
-              onPressed: () {
-                c.save({
-                  'gemini_api_key': '',
-                  'gemini_api_key_encrypted': false
-                });
-                c.clearDrafts('ai:');
-                onChanged?.call();
-              },
-              child: Text(Strings.get('delete')),
-            ),
-        ],
       ),
       ?aiRes,
     ];

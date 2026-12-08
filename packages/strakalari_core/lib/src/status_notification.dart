@@ -352,7 +352,7 @@ Map<String, String> _realMeals(Object? meals) {
 }
 
 String _orderedMeal(Map<String, Object?> webOrders, String key) {
-  final meal = '${webOrders[key] ?? ''}';
+  final meal = '${webOrders[key] ?? _foodByCanon(webOrders, key) ?? ''}';
   return meal.contains('&-1&') ? '' : meal;
 }
 
@@ -366,6 +366,14 @@ Set<DateTime> _freeDays(StatusInputs inputs) {
   }
 }
 
+/// The entry of day [canon] whatever spelling (`5.9.2026`) the keys use.
+Object? _foodByCanon(Map<String, Object?> food, String canon) {
+  for (final entry in food.entries) {
+    if (canonicalDayKey(entry.key) == canon) return entry.value;
+  }
+  return null;
+}
+
 /// ``{day: cache key}`` for days with a menu or an order.
 Map<DateTime, String> _menuDays(StatusInputs inputs) {
   final out = <DateTime, String>{};
@@ -373,7 +381,7 @@ Map<DateTime, String> _menuDays(StatusInputs inputs) {
     final day = parseCzDate(key);
     if (day == null) continue;
     final canon = canonicalDayKey(key);
-    if (_realMeals(inputs.food[canon]).isNotEmpty ||
+    if (_realMeals(inputs.food[key] ?? inputs.food[canon]).isNotEmpty ||
         _orderedMeal(inputs.webOrders, canon).isNotEmpty) {
       out[_dayOnly(day)] = canon;
     }
@@ -464,7 +472,7 @@ StatusRow? buildLunchRow(StatusInputs inputs, DateTime now, String lang) {
   final day = upcoming.first;
   final key = days[day]!;
   final meal = _orderedMeal(inputs.webOrders, key);
-  final menu = inputs.food[key];
+  final menu = inputs.food[key] ?? _foodByCanon(inputs.food, key);
   final name = (meal.isNotEmpty && menu is Map) ? menu[meal] : null;
   final String value;
   if (meal.isEmpty) {
@@ -553,7 +561,9 @@ StatusRow? buildLunchOrdersRow(StatusInputs inputs, DateTime now, String lang) {
         ).isAfter(addDays(today, orderAheadDays)) ||
         _realMeals(entry.value).isEmpty ||
         _orderedMeal(inputs.webOrders, canon).isNotEmpty ||
-        skipped.contains(canon)) {
+        skipped.contains(canon) ||
+        // No school that day: no lunch to remind about.
+        freeDays.contains(_dayOnly(day))) {
       continue;
     }
     if (isLunchOrderOpen(

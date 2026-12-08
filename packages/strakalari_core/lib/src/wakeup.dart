@@ -27,6 +27,14 @@ const int alarmHorizonDays = 14;
 /// Days the widget can show: from this week's Monday on.
 const int widgetSpanDays = 21;
 
+/// Default maximum number of upcoming ordered lunches displayed by the
+/// lunches home-screen widget.
+const int lunchesWidgetLimit = 5;
+
+/// Days ahead the ordered-lunches widget payload covers so it can advance
+/// across days without Dart running.
+const int lunchesWidgetHorizonDays = 30;
+
 /// Config keys the widget data or the alarms depend on (others need no sync).
 const Set<String> phoneConfigKeys = {
   'wakeup_enabled',
@@ -38,6 +46,7 @@ const Set<String> phoneConfigKeys = {
   'holidays',
   'forced_school_days',
   'language',
+  'use_strava',
   // The morning brief's queue goes along (morning_brief.dart).
   'morning_brief_enabled',
   'morning_brief_time',
@@ -60,6 +69,22 @@ const Map<String, List<String>> _dayNames = {
     'Sunday',
   ],
 };
+
+const Map<String, List<String>> _shortDayNames = {
+  'cs': ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'],
+  'en': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+};
+
+final RegExp _widgetAllergensRe = RegExp(
+  r'\(\s*(\d{1,2}[a-z]?(?:\s*,\s*\d{1,2}[a-z]?)*)\s*\)\s*$',
+);
+
+/// Default minute of day when lunch is considered finished on a day without
+/// lessons (15:00, matching `status_notification.lunchSwitch`).
+const int _defaultLunchOverMin = 15 * 60;
+
+/// Lunch is eaten in the first free period after this one when lessons follow.
+const int _widgetLunchAfterPeriod = 4;
 
 /// Attendance statuses -> (widget badge key, row status the widget colors by).
 const Map<String, (String, String)> _statusRows = {
@@ -800,6 +825,188 @@ Map<String, Object?> buildWidgetPayload(
   };
 }
 
+String _cleanWidgetMealText(Object? name) {
+  final raw = name == null ? '' : '$name';
+  if (raw.trim().isEmpty) return '';
+  var text = raw.replaceAllMapped(
+    RegExp(r',(\S)'),
+    (m) => ', ${m.group(1)}',
+  );
+  text = text
+      .replaceAll(RegExp(r'\s+\)'), ')')
+      .replaceAllMapped(RegExp(r'(\S)\('), (m) => '${m.group(1)} (');
+  text = _widgetAllergensRe.firstMatch(text.trim()) != null
+      ? text.trim().replaceAll(_widgetAllergensRe, '')
+      : text.trim();
+  text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  while (text.endsWith(',') || text.endsWith(';')) {
+    text = text.substring(0, text.length - 1).trim();
+  }
+  if (text.isEmpty) return '';
+  return text[0].toUpperCase() + text.substring(1);
+}
+
+int _lunchOverMinuteForDay(
+  DateTime day,
+  Map<DateTime, List<Map<String, Object?>>> days,
+  Map<int, PeriodSlot> slots,
+  Map<(int, int), Object?>? stableBaseline,
+) {
+  final dayOnly = DateTime(day.year, day.month, day.day);
+  final lessons = [
+    for (final raw in lessonsFor(days, dayOnly, stableBaseline))
+      if (!isCancelledLesson(raw, dayOnly)) raw,
+  ];
+  if (lessons.isEmpty) return _defaultLunchOverMin;
+  final taught = <int, (int, int)?>{};
+  final ends = <int>[];
+  for (final raw in lessons) {
+    final period = periodOf(raw, dayOnly);
+    final clock = clockOf(raw, dayOnly, period, slots);
+    if (clock != null) ends.add(clock.$2);
+    if (period != null && !taught.containsKey(period)) {
+      taught[period] = clock;
+    }
+  }
+  final maxTaught =
+      taught.isEmpty ? 0 : taught.keys.reduce((a, b) => a > b ? a : b);
+  final gaps = [
+    for (var p = _widgetLunchAfterPeriod + 1; p < maxTaught; p++)
+      if (!taught.containsKey(p)) p,
+  ];
+  if (gaps.isNotEmpty) {
+    final gap = gaps.first;
+    if (slots.containsKey(gap)) return slots[gap]!.end;
+    final afterPeriods = [
+      for (final p in taught.keys)
+        if (p > gap) p,
+    ]..sort();
+    final after = taught[afterPeriods.first];
+    if (after != null) return after.$1;
+  }
+  return ends.isEmpty
+      ? _defaultLunchOverMin
+      : ends.reduce((a, b) => a > b ? a : b);
+}
+
+/// The ordered-lunches home-screen widget's data (JSON-serializable).
+///
+/// Lists upcoming days (from today through [lunchesWidgetHorizonDays] ahead)
+/// with a real ordered meal on Strava. Each item carries its ISO date, short
+/// weekday+date label, cleaned meal name, optional soup line, and the minute of
+/// the day (`over`) when that day's lunch ends so the native Android widget
+/// rolls past today's finished lunch and advances "Today" / "Tomorrow" even
+/// when Dart is not running.
+Map<String, Object?> buildLunchesWidgetPayload(
+  Map<String, Object?>? food,
+  Map<String, Object?>? webOrders, {
+  Map<String, Object?>? soups,
+  Map<String, Object?>? timetable,
+  Map<String, Object?>? config,
+  Map<(int, int), Object?>? stableBaseline,
+  DateTime? now,
+  String? lang,
+  int limit = lunchesWidgetLimit,
+}) {
+  now = now ?? clock.now();
+  final effectiveLang = (lang ?? getLanguage()) == 'en' ? 'en' : 'cs';
+  final cfg = config ?? const <String, Object?>{};
+  final stravaOn = _truthy(cfg.containsKey('use_strava') ? cfg['use_strava'] : true);
+  final effectiveLimit = limit < 1 ? lunchesWidgetLimit : limit;
+
+  final base = <String, Object?>{
+    'title': t('widget_lunches_title', lang: effectiveLang),
+    'today': t('widget_today', lang: effectiveLang),
+    'tomorrow': t('widget_tomorrow', lang: effectiveLang),
+    'count_one': t('widget_lunches_count_one', lang: effectiveLang),
+    'count_few': t('widget_lunches_count_few', lang: effectiveLang),
+    'count_many': t('widget_lunches_count_many', lang: effectiveLang),
+    'limit': effectiveLimit,
+  };
+  if (!stravaOn) {
+    return {
+      ...base,
+      'empty': t('widget_lunches_disabled', lang: effectiveLang),
+      'items': <Map<String, Object?>>[],
+    };
+  }
+
+  final canonFood = <String, Map<String, String>>{};
+  for (final e in (food ?? const <String, Object?>{}).entries) {
+    if (e.value is! Map) continue;
+    final canon = canonicalDayKey(e.key);
+    final meals = canonFood.putIfAbsent(canon, () => {});
+    for (final m in (e.value as Map).entries) {
+      meals['${m.key}'] = '${m.value}';
+    }
+  }
+  final canonOrders = <String, String>{};
+  for (final e in (webOrders ?? const <String, Object?>{}).entries) {
+    final val = '${e.value ?? ''}'.trim();
+    if (val.isEmpty || val.contains('&-1&')) continue;
+    canonOrders[canonicalDayKey(e.key)] = val;
+  }
+  final canonSoups = <String, String>{};
+  for (final e in (soups ?? const <String, Object?>{}).entries) {
+    final val = '${e.value ?? ''}'.trim();
+    if (val.isEmpty) continue;
+    canonSoups[canonicalDayKey(e.key)] = val;
+  }
+
+  final today = DateTime(now.year, now.month, now.day);
+  final horizon = addDays(today, lunchesWidgetHorizonDays);
+  final ttDays = indexDays(timetable);
+  final slots = periodSlots(ttDays);
+  final shortNames = _shortDayNames[effectiveLang]!;
+
+  final entries = <(DateTime, String, String)>[];
+  for (final e in canonOrders.entries) {
+    final parsed = parseCzDate(e.key);
+    if (parsed == null) continue;
+    final dayOnly = DateTime(parsed.year, parsed.month, parsed.day);
+    if (dayOnly.isBefore(today) || dayOnly.isAfter(horizon)) continue;
+    entries.add((dayOnly, e.key, e.value));
+  }
+  entries.sort((a, b) => a.$1.compareTo(b.$1));
+
+  String two(int n) => n.toString().padLeft(2, '0');
+  final items = <Map<String, Object?>>[];
+  for (final (day, canon, mealId) in entries) {
+    final rawName = canonFood[canon]?[mealId];
+    var meal = _cleanWidgetMealText(rawName);
+    var soup = _cleanWidgetMealText(canonSoups[canon]);
+    if (soup.isEmpty && meal.contains(';')) {
+      final idx = meal.indexOf(';');
+      final left = meal.substring(0, idx).trim();
+      final right = meal.substring(idx + 1).trim();
+      if (left.isNotEmpty && right.isNotEmpty) {
+        soup = left;
+        meal = right[0].toUpperCase() + right.substring(1);
+      }
+    }
+    if (meal.isEmpty) {
+      meal = t('status_lunch_ordered', lang: effectiveLang);
+    }
+    items.add({
+      'iso': '${day.year.toString().padLeft(4, '0')}-${two(day.month)}-${two(day.day)}',
+      'day': '${shortNames[day.weekday - 1]} ${day.day}. ${day.month}.',
+      'meal': meal,
+      'soup': soup,
+      'over': _lunchOverMinuteForDay(day, ttDays, slots, stableBaseline),
+    });
+  }
+
+  final noData = canonFood.isEmpty && (webOrders == null || webOrders.isEmpty);
+  return {
+    ...base,
+    'empty': t(
+      noData ? 'widget_no_data' : 'widget_lunches_empty',
+      lang: effectiveLang,
+    ),
+    'items': items,
+  };
+}
+
 // -- hand-over to the phone --------------------------------------------------
 
 /// Phone-side handlers for the widget data and the alarm queue.
@@ -810,8 +1017,58 @@ abstract interface class WakeupPhoneBridge {
   bool setWakeupAlarms(String queueJson, String channel, String dismiss);
 }
 
+/// Phone-side handler for the ordered-lunches home-screen widget.
+abstract interface class LunchesWidgetPhoneBridge {
+  bool updateLunchesWidget(String widgetJson);
+}
+
 /// The bridge the app registered at startup (null off the phone).
 WakeupPhoneBridge? wakeupPhoneBridge;
+
+/// The lunches-widget bridge registered at startup (null off the phone).
+LunchesWidgetPhoneBridge? lunchesWidgetPhoneBridge;
+
+/// Hands the ordered-lunches widget data to the phone; a no-op elsewhere.
+void syncLunchesWidget(
+  Map<String, Object?>? food,
+  Map<String, Object?>? webOrders, {
+  Map<String, Object?>? soups,
+  Map<String, Object?>? timetable,
+  Map<String, Object?>? config,
+  Map<(int, int), Object?>? stableBaseline,
+  DateTime? now,
+}) {
+  final bridge = lunchesWidgetPhoneBridge;
+  if (bridge == null) return;
+  now = now ?? clock.now();
+  final lang = getLanguage() == 'en' ? 'en' : 'cs';
+  String isoDay(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+  try {
+    final widget = jsonEncode(
+      buildLunchesWidgetPayload(
+        food,
+        webOrders,
+        soups: soups,
+        timetable: timetable,
+        config: config,
+        stableBaseline: stableBaseline,
+        now: now,
+        lang: lang,
+      ),
+    );
+    final key = '${isoDay(DateTime(now.year, now.month, now.day))}$widget';
+    if (_sent['lunches_widget'] != key && bridge.updateLunchesWidget(widget)) {
+      _sent['lunches_widget'] = key;
+    }
+  } catch (e) {
+    // The widget is best effort.
+    // ignore: avoid_print
+    print('Warning: lunches widget sync failed (${e.runtimeType}: $e)');
+  }
+}
 
 /// What the phone was last given (only changes are sent again).
 final Map<String, String> _sent = {};

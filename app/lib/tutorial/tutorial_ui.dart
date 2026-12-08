@@ -379,23 +379,33 @@ class TutorialBubble extends StatelessWidget {
 
 /// Wraps [child] when the active step points at [key].
 /// Returns [child] untouched otherwise.
-/// Only the first matching control per render is highlighted.
-/// Port of `anchor()`.
+/// Only one matching control is highlighted: the first to show the step,
+/// for as long as it is on screen ([owner] is its element; rebuilds keep
+/// the highlight). Port of `anchor()`.
 Widget tutorialAnchor(
   AppState state,
   String key,
   Widget child, {
   Tokens? tok,
   bool narrow = false,
+  BuildContext? owner,
 }) {
   final current = state.tutorialCurrent();
-  if (current == null || current.$3.anchor != key) {
+  final active = state.tutorial;
+  if (current == null || active == null || current.$3.anchor != key) {
     return child;
   }
-  if (state.tutorialAnchored) {
+  final me = owner ?? child;
+  if (state.tutorialAnchored &&
+      !identical(state.tutorialAnchorOwner!.owner, me)) {
     return child;
   }
-  state.tutorialAnchored = true;
+  state.tutorialAnchorOwner = (
+    owner: me,
+    tour: active.$1,
+    index: active.$2,
+    live: owner == null ? () => true : () => owner.mounted,
+  );
   final (tour, index, step) = current;
   final effectiveTok = tok ?? state.tok;
   final place = tutorialPlace(step, narrow, state.navSide);
@@ -464,7 +474,7 @@ class TutorialAnchor extends StatelessWidget {
       final appState = state!;
       final tok = appState.tok;
       return tutorialAnchor(appState, anchorKey, child,
-          tok: tok, narrow: appState.narrow);
+          tok: tok, narrow: appState.narrow, owner: context);
     }
 
     final hasScope =
@@ -480,14 +490,58 @@ class TutorialAnchor extends StatelessWidget {
         final appState = ref.watch(appStateProvider);
         final tok = appState.tok;
         return tutorialAnchor(appState, anchorKey, child,
-            tok: tok, narrow: appState.narrow);
+            tok: tok, narrow: appState.narrow, owner: context);
       },
     );
   }
 }
 
+/// [tutorialLayer] for the shell, decided once the screen has built.
+///
+/// The screen's anchors build after the shell, so an inline step only
+/// falls back to a floating bubble (or, as a tour's first step, is
+/// suspended) after a frame showed no control for it.
+class TutorialLayerHost extends StatefulWidget {
+  final AppState state;
+  final Tokens tok;
+  final bool narrow;
+
+  const TutorialLayerHost({
+    super.key,
+    required this.state,
+    required this.tok,
+    required this.narrow,
+  });
+
+  @override
+  State<TutorialLayerHost> createState() => _TutorialLayerHostState();
+}
+
+class _TutorialLayerHostState extends State<TutorialLayerHost> {
+  /// The inline step a finished frame showed without its control.
+  (String, int)? _checked;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final current = s.tutorialCurrent();
+    final active = s.tutorial;
+    if (current == null || active == null) return const SizedBox.shrink();
+    final inline = tutorialPlace(current.$3, widget.narrow, s.navSide) ==
+        TourPlace.inline;
+    if (inline && !s.tutorialAnchored && _checked != active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _checked = active);
+      });
+      return const SizedBox.shrink();
+    }
+    return tutorialLayer(s, context, widget.tok, widget.narrow) ??
+        const SizedBox.shrink();
+  }
+}
+
 /// The floating bubble for the active step, or null.
-/// Stacks over the content area in [AppScaffold].
+/// Stacks over the content area in [AppScaffold] (via [TutorialLayerHost]).
 /// Port of `layer()`.
 Widget? tutorialLayer(
     AppState state, BuildContext context, Tokens tok, bool narrow) {

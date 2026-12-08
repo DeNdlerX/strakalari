@@ -215,7 +215,7 @@ begin
       DeleteFile(AppDir + '\log.txt');
       DeleteFile(AppDir + '\log.txt.lock');
       DeleteFile(AppDir + '\update_cache.json');
-      DeleteFile(AppDir + '\*.log');
+      DelTree(AppDir + '\*.log', False, True, False);
       DeleteFile(AppDir + '\strava_blacklist.json');
       DeleteFile(AppDir + '\already_excused_lessons.json');
       DeleteFile(AppDir + '\already_excused_lessons.unconfirmed.json');
@@ -225,10 +225,12 @@ begin
       DeleteFile(AppDir + '\log.txt.old');
       DeleteFile(AppDir + '\console.log.old');
       { Quarantined corrupt files, config backups, atomic-write and lock leftovers. }
-      DeleteFile(AppDir + '\*.corrupt-*');
-      DeleteFile(AppDir + '\*.bak');
-      DeleteFile(AppDir + '\*.tmp');
-      DeleteFile(AppDir + '\*.lock');
+      { DeleteFile takes no wildcards: DelTree(..., False, True, False) deletes
+        the matching files (never folders). }
+      DelTree(AppDir + '\*.corrupt-*', False, True, False);
+      DelTree(AppDir + '\*.bak', False, True, False);
+      DelTree(AppDir + '\*.tmp', False, True, False);
+      DelTree(AppDir + '\*.lock', False, True, False);
       { Per-account data folders owned by the app. }
       DelTree(AppDir + '\accounts', True, True, True);
       { User-added school calendars owned by the app. }

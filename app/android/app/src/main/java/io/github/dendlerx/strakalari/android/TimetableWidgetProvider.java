@@ -182,8 +182,23 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    @SuppressWarnings("deprecation") // setRemoteAdapter(int, Intent): before Android 12 only
     static void updateWidget(Context context, AppWidgetManager mgr, int widgetId) {
+        mgr.updateAppWidget(widgetId, views(context, widgetId));
+    }
+
+    /**
+     * The widget as it would look now, for the "add widget" previews
+     * (Android 12+: the rows travel inside it); null without data yet.
+     */
+    static RemoteViews preview(Context context) {
+        if (Build.VERSION.SDK_INT < 31 || parsePayload(prefs(context)) == null) {
+            return null;
+        }
+        return views(context, AppWidgetManager.INVALID_APPWIDGET_ID);
+    }
+
+    @SuppressWarnings("deprecation") // setRemoteAdapter(int, Intent): before Android 12 only
+    private static RemoteViews views(Context context, int widgetId) {
         SharedPreferences prefs = prefs(context);
         JSONObject payload = parsePayload(prefs);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.timetable_widget);
@@ -229,8 +244,7 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
             views.setRemoteAdapter(R.id.widget_list, svc);
         }
         views.setEmptyView(R.id.widget_list, R.id.widget_empty);
-
-        mgr.updateAppWidget(widgetId, views);
+        return views;
     }
 
     /**

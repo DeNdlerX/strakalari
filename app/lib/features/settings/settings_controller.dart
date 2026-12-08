@@ -373,10 +373,43 @@ class SettingsController {
     }
     final answer = await (confirmAutoMode?.call(key) ?? 'cancel');
     if (answer == 'confirm') {
-      saveQuiet({key: 'auto'});
+      final updates = <String, dynamic>{key: 'auto'};
+      if (key == 'strava_order_mode' && get('strava_auto_unorder_all', false) == true) {
+        updates['strava_auto_unorder_all'] = false;
+      }
+      saveQuiet(updates);
       return 'saved';
     }
     return 'cancelled';
+  }
+
+  /// Toggles `strava_auto_unorder_all`. Turning it on asks for explicit
+  /// confirmation (just like switching a mode to `auto`) and turns off
+  /// automatic lunch ordering so the two never fight each other.
+  Future<String> commitAutoUnorderAll(bool enabled) async {
+    try {
+      if (!enabled) {
+        save({'strava_auto_unorder_all': false});
+        return 'saved';
+      }
+      if (get('strava_auto_unorder_all', false) == true) {
+        save({'strava_auto_unorder_all': true});
+        return 'saved';
+      }
+      final answer =
+          await (confirmAutoMode?.call('strava_auto_unorder_all') ?? 'cancel');
+      if (answer == 'confirm') {
+        final updates = <String, dynamic>{'strava_auto_unorder_all': true};
+        if ('${get('strava_order_mode', 'confirm')}' == 'auto') {
+          updates['strava_order_mode'] = 'confirm';
+        }
+        save(updates);
+        return 'saved';
+      }
+      return 'cancelled';
+    } finally {
+      modeRevision++;
+    }
   }
 
   /// `0` → 1 clamp and parse for the check-interval field
@@ -464,17 +497,32 @@ class SettingsController {
 
   /// Adds a single free day from drafts (`cal:add_date`, `cal:add_label`).
   /// Invalid dates save nothing. Returns true when stored.
+  /// What the last calendar add did, for the snack bar: a string key
+  /// (`{n}` = [calendarAdded]).
+  String calendarNotice = '';
+  int calendarAdded = 0;
+
   bool addSingleDay() {
     final day = parseCzDate(draft('cal:add_date', ''));
-    if (day == null) return false;
+    if (day == null) {
+      calendarNotice = 'cal_invalid_date';
+      return false;
+    }
     final label = draft('cal:add_label', '').trim();
     final days = userFreeDays();
     final key =
         '${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.${day.year}';
-    if (days.any((d) => d['date'] == key)) return true; // duplicate
+    if (days.any((d) => d['date'] == key)) {
+      calendarNotice = 'cal_duplicate';
+      return true;
+    }
     days.add({'date': key, 'label': label});
-    if (!save({'user_free_days': _packDays(days)})) return false;
+    if (!save({'user_free_days': _packDays(days)})) {
+      calendarNotice = 'save_failed';
+      return false;
+    }
     clearDrafts('cal:add_');
+    calendarNotice = 'cal_added';
     return true;
   }
 
@@ -482,7 +530,10 @@ class SettingsController {
   bool addDayRange() {
     final start = parseCzDate(draft('cal:from_', ''));
     final end = parseCzDate(draft('cal:to', ''));
-    if (start == null || end == null || end.isBefore(start)) return false;
+    if (start == null || end == null || end.isBefore(start)) {
+      calendarNotice = 'cal_invalid_range';
+      return false;
+    }
     final label = draft('cal:range_label', '').trim();
     final days = userFreeDays();
     var added = 0;
@@ -493,17 +544,29 @@ class SettingsController {
       days.add({'date': key, 'label': label});
       added++;
     }
-    if (added == 0) return true;
-    if (!save({'user_free_days': _packDays(days)})) return false;
+    if (added == 0) {
+      calendarNotice = 'cal_duplicate';
+      return true;
+    }
+    if (!save({'user_free_days': _packDays(days)})) {
+      calendarNotice = 'save_failed';
+      return false;
+    }
     clearDrafts('cal:from_');
     clearDrafts('cal:to');
     clearDrafts('cal:range_label');
+    calendarNotice = 'cal_range_added';
+    calendarAdded = added;
     return true;
   }
 
-  bool deleteFreeDay(String dateKey) {
+  bool deleteFreeDay(String dateKey) => deleteFreeDays([dateKey]);
+
+  /// Removes [dateKeys] in one save (a grouped range is one write).
+  bool deleteFreeDays(Iterable<String> dateKeys) {
+    final drop = dateKeys.toSet();
     final days = userFreeDays()
-        .where((d) => d['date'] != dateKey)
+        .where((d) => !drop.contains(d['date']))
         .toList();
     return save({'user_free_days': _packDays(days)});
   }

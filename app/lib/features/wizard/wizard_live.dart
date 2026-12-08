@@ -111,6 +111,12 @@ WizardController wizardControllerFor(AppState s) {
         s.wizardEarlyRefreshedFp = fp;
       }
     },
+    onStravaSaved: (fp) {
+      if (s.wizardEarlyStravaFp == fp) return;
+      if (s.startEarlyStravaRefresh()) {
+        s.wizardEarlyStravaFp = fp;
+      }
+    },
     onCancelAdd: () => s.cancelAddAccount(),
     checkDuplicateBakalari: (s.accountsEnabled && s.rootDir != null)
         ? (url, username) {

@@ -43,6 +43,18 @@ bool stravaAutoCancelEnabled(Map<String, Object?>? configData) {
   return !['false', '0', 'no'].contains('$value'.trim().toLowerCase());
 }
 
+/// True when automatic unordering of all upcoming ordered lunches is enabled
+/// (default `false`).
+bool stravaAutoUnorderAllEnabled(Map<String, Object?>? configData) {
+  final cfg = configData ?? const <String, Object?>{};
+  if (!cfg.containsKey('strava_auto_unorder_all')) return false;
+  final value = cfg['strava_auto_unorder_all'];
+  if (value == null) return false;
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  return ['true', '1', 'yes'].contains('$value'.trim().toLowerCase());
+}
+
 /// Canonical `DD.MM.YYYY` school free days from preset + user overrides.
 Set<String> freeLunchDays(Map<String, Object?>? configData) {
   try {
@@ -183,6 +195,25 @@ String _canonDay(Object? value) {
 /// Case/diacritics-insensitive, whole-word, Czech-stem aware.
 (bool, String) _isFoodBannedPair(String foodName, List<String> blacklist) =>
     matching.isFoodBanned(foodName, blacklist);
+
+/// [food] without meals matching [blacklist]; the day controls (`&-1&`) stay.
+/// Returns [food] itself when [blacklist] is empty.
+Map<String, Map<String, String>> withoutBlacklistedMeals(
+  Map<String, Map<String, String>> food,
+  Iterable<String> blacklist,
+) {
+  final words = [for (final w in blacklist) if (w.trim().isNotEmpty) w];
+  if (words.isEmpty) return food;
+  return {
+    for (final day in food.entries)
+      day.key: {
+        for (final meal in day.value.entries)
+          if (meal.key.contains('&-1&') ||
+              !_isFoodBannedPair(meal.value, words).$1)
+            meal.key: meal.value,
+      },
+  };
+}
 
 // -- picks ---------------------------------------------------------------
 
@@ -442,11 +473,13 @@ Map<String, String> _plannedDeorders(
 }
 
 /// Builds Strava cancel picks (`&-1&` meal ids) for ordered lunches on
-/// school free days or planned skip days (`cancelledDays`), skipping any
-/// days already dealt with or manually re-ordered (`cancelHandled`).
+/// school free days or planned skip days (`cancelledDays`), or on every open
+/// upcoming day when `strava_auto_unorder_all` is enabled, skipping any days
+/// already dealt with or manually re-ordered (`cancelHandled`).
 ///
-/// Returns `{}` when [stravaAutoCancelEnabled] is false or the order/cancel
-/// deadline predicate cannot be resolved (fail-closed).
+/// Returns `{}` when neither [stravaAutoCancelEnabled] nor
+/// [stravaAutoUnorderAllEnabled] is true, or when the order/cancel deadline
+/// predicate cannot be resolved (fail-closed).
 Map<String, String> planAutoCancels(
   Map<String, Map<String, String>>? foodData,
   Map<String, Object?>? configData, {
@@ -458,15 +491,21 @@ Map<String, String> planAutoCancels(
   final food = Map<String, Map<String, String>>.from(foodData ?? {});
   if (food.isEmpty) return <String, String>{};
   final cfg = configData ?? const <String, Object?>{};
-  if (!stravaAutoCancelEnabled(cfg)) return <String, String>{};
+  final autoCancel = stravaAutoCancelEnabled(cfg);
+  final unorderAll = stravaAutoUnorderAllEnabled(cfg);
+  if (!autoCancel && !unorderAll) return <String, String>{};
   final open = isOpen ?? orderWindowPredicate(cfg);
   if (open == null) return <String, String>{};
   final handledSet = <String>{
     for (final d in cancelHandled ?? const <String>[]) _canonDay(d),
   };
   final targets = <String>{
-    for (final d in cancelledDays ?? const <String>[]) _canonDay(d),
-    ...freeLunchDays(cfg),
+    if (unorderAll)
+      for (final d in food.keys) _canonDay(d),
+    if (autoCancel) ...{
+      for (final d in cancelledDays ?? const <String>[]) _canonDay(d),
+      ...freeLunchDays(cfg),
+    },
   }..removeAll(handledSet);
   if (targets.isEmpty) return <String, String>{};
   return _plannedDeorders(
@@ -506,6 +545,7 @@ Future<(Map<String, String>, bool)> planAutoOrders(
   Map<String, String>? ordered,
   Iterable<String>? handled,
   Iterable<String>? cancelHandled,
+  Map<String, String> soups = const {},
   bool Function(DateTime)? isOpen,
   GeminiTransport? geminiTransport,
   Future<void> Function(Duration)? geminiSleep,
@@ -532,6 +572,17 @@ Future<(Map<String, String>, bool)> planAutoOrders(
   final cancelDone = <String>{
     for (final d in cancelHandled ?? const <String>[]) _canonDay(d),
   };
+  if (stravaAutoUnorderAllEnabled(cfg)) {
+    final allDeorders = planAutoCancels(
+      food,
+      cfg,
+      cancelledDays: cancelledDays,
+      ordered: ordered,
+      cancelHandled: cancelDone,
+      isOpen: open,
+    );
+    return (allDeorders, false);
+  }
   final deorders = stravaAutoCancelEnabled(cfg)
       ? _plannedDeorders(
           food,
@@ -553,7 +604,8 @@ Future<(Map<String, String>, bool)> planAutoOrders(
   food.removeWhere((day, _) => skip.contains(_canonDay(day)));
   if (food.isEmpty) return (deorders, false);
   // Meals with an avoided allergen never reach Gemini or the filter.
-  food = withoutAvoidedAllergens(food, avoidedAllergens(cfg));
+  final avoided = avoidedAllergens(cfg);
+  food = withoutAvoidedAllergens(food, avoided);
   final words = [for (final w in blacklist ?? <String>[]) if (w.isNotEmpty) w];
   final enabled = _isTruthy(cfg['gemini_auto_enabled']);
   if (shouldRunGeminiAuto(enabled, cfg['gemini_last_run'] ?? '',
@@ -573,12 +625,18 @@ Future<(Map<String, String>, bool)> planAutoOrders(
       if (key.isNotEmpty) {
         var prompt = '${cfg['gemini_prompt'] ?? ''}'.trim();
         if (prompt.isEmpty) prompt = promptFallback;
+        // Also strip blacklisted meals before asking Gemini so it chooses
+        // among genuinely allowed options instead of wasting a pick.
+        final aiMenu = withoutBlacklistedMeals(food, words);
         final (_, geminiOrders) = await recommendLunches(
-          food,
+          aiMenu,
           prompt,
           key,
           model: model,
           language: getLanguage(),
+          avoidedAllergens: avoided,
+          blacklist: words,
+          soups: soups,
           allowFallback: false,
           transport: geminiTransport,
           sleep: geminiSleep,

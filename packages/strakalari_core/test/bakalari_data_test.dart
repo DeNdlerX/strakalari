@@ -853,8 +853,8 @@ void main() {
 
     test('directAbsenceDateFromBoundaryAug31VsSep1AndFallbacks (R8a S7)',
         () async {
-      // 31 August 2026 -> 2025-09-01 (previous school year).
-      await withClock(Clock.fixed(DateTime(2026, 8, 31, 10, 0)), () async {
+      // 31 January 2026 -> 2025-09-01 (first semester).
+      await withClock(Clock.fixed(DateTime(2026, 1, 31, 10, 0)), () async {
         final server = FakeBakalari({
           'GET /Absence/Continuous/GetAbsenceBySubjects': {'data': rows},
         });
@@ -863,6 +863,32 @@ void main() {
         final req =
             server.calls('GET', '/Absence/Continuous/GetAbsenceBySubjects').single;
         expect(req.url.queryParameters['dateFrom'], '2025-09-01');
+        expect(req.url.queryParameters['dateTo'], '2026-01-31');
+      });
+
+      // 1 February 2026 -> 2026-02-01 (second semester counts on its own).
+      await withClock(Clock.fixed(DateTime(2026, 2, 1, 10, 0)), () async {
+        final server = FakeBakalari({
+          'GET /Absence/Continuous/GetAbsenceBySubjects': {'data': rows},
+        });
+        final bak = BakalariClient(Map.of(fakeConfig), transport: server);
+        await bak.obtainAbsenceInfo();
+        final req =
+            server.calls('GET', '/Absence/Continuous/GetAbsenceBySubjects').single;
+        expect(req.url.queryParameters['dateFrom'], '2026-02-01');
+        expect(req.url.queryParameters['dateTo'], '2026-02-01');
+      });
+
+      // 31 August 2026 -> 2026-02-01 (still the second semester).
+      await withClock(Clock.fixed(DateTime(2026, 8, 31, 10, 0)), () async {
+        final server = FakeBakalari({
+          'GET /Absence/Continuous/GetAbsenceBySubjects': {'data': rows},
+        });
+        final bak = BakalariClient(Map.of(fakeConfig), transport: server);
+        await bak.obtainAbsenceInfo();
+        final req =
+            server.calls('GET', '/Absence/Continuous/GetAbsenceBySubjects').single;
+        expect(req.url.queryParameters['dateFrom'], '2026-02-01');
         expect(req.url.queryParameters['dateTo'], '2026-08-31');
       });
 

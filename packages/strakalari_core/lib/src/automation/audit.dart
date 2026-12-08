@@ -80,6 +80,7 @@ bool record(String kind, String outcome, String source, String summary,
     _rotateIfLarge(path);
     Directory(p.dirname(p.absolute(path))).createSync(recursive: true);
     File(path).writeAsStringSync(line, mode: FileMode.append, encoding: utf8);
+    restrictToOwner(path);
     return true;
   } on Object catch (exc) {
     // Never block a send on the audit trail.

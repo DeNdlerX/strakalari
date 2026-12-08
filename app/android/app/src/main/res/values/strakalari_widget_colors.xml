@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widgets on a light system theme (values-night/: dark),
+         from the app's light palette (lib/shell/theme.dart). -->
+    <color name="strakalari_widget_bg">#FFFFFF</color>
+    <color name="strakalari_widget_border">#D8E0EC</color>
+    <color name="strakalari_widget_item_bg">#F1F4F9</color>
+    <color name="strakalari_widget_focus_bg">#E6EDFB</color>
+    <color name="strakalari_widget_nav_bg">#E7ECF4</color>
+    <color name="strakalari_widget_pause_bg">#F8FAFC</color>
+    <color name="strakalari_widget_pause_border">#DFE5EE</color>
+
+    <color name="strakalari_widget_text">#111827</color>
+    <color name="strakalari_widget_nav_text">#4B5565</color>
+    <color name="strakalari_widget_period">#4B5565</color>
+    <color name="strakalari_widget_muted">#5E6A7D</color>
+    <color name="strakalari_widget_time">#5E6A7D</color>
+    <color name="strakalari_widget_dim">#7A8496</color>
+    <color name="strakalari_widget_focus_text">#2559D9</color>
+    <color name="strakalari_widget_change_text">#2559D9</color>
+
+    <color name="strakalari_widget_accent">#2559D9</color>
+    <color name="strakalari_widget_bar_absent">#C82841</color>
+    <color name="strakalari_widget_bar_excused">#16794B</color>
+    <color name="strakalari_widget_bar_late">#D97012</color>
+    <color name="strakalari_widget_bar_cancelled">#AEB7C6</color>
+    <color name="strakalari_widget_bar_default">#D3DAE6</color>
+
+    <color name="strakalari_widget_badge_absent">#C82841</color>
+    <color name="strakalari_widget_badge_excused">#16794B</color>
+    <color name="strakalari_widget_badge_late">#AD4A0A</color>
+</resources>

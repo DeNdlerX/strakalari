@@ -367,6 +367,51 @@ class AndroidChannel {
     }
   }
 
+  /// Saves the widget data and redraws the ordered-lunches widget.
+  Future<bool> updateLunchesWidget(String payloadJson) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'updateLunchesWidget', {'payloadJson': payloadJson}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      _warn('could not update the lunches widget', e, typed: true);
+      return false;
+    }
+  }
+
+  /// Whether the [kind] widget (`timetable` / `lunches`) is on a home
+  /// screen, and whether the launcher can add one for us ([pinWidget]).
+  /// Null off Android or when the answer is unknown.
+  Future<({bool placed, bool canPin})?> widgetState(String kind) async {
+    try {
+      final raw = await _channel
+          .invokeMapMethod<String, Object?>('widgetState', {'kind': kind});
+      if (raw == null) return null;
+      return (placed: raw['placed'] == true, canPin: raw['canPin'] == true);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      _warn('could not read the widget state', e, typed: true);
+      return null;
+    }
+  }
+
+  /// Asks the launcher to add the [kind] widget: it shows the widget's
+  /// preview and lets the user place it. False when it can't.
+  Future<bool> pinWidget(String kind) async {
+    try {
+      return await _channel.invokeMethod<bool>('pinWidget', {'kind': kind}) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      _warn('could not add the widget', e, typed: true);
+      return false;
+    }
+  }
+
   /// Persists the UI isolate's background-callback handle for headless runs.
   Future<void> registerBackgroundCallback(int handle) async {
     try {

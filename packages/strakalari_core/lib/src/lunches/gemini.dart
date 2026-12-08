@@ -15,9 +15,10 @@ import 'dart:io';
 
 import '../i18n.dart';
 import '../models.dart';
+import 'allergens.dart';
 
 /// Default Gemini model (config `gemini_model` falls back to this).
-const String defaultGeminiModel = 'gemini-3.8-flash';
+const String defaultGeminiModel = 'gemini-4-hydrogen';
 
 /// One Gemini HTTPS call: POST [body] to [url], returning status + raw bytes.
 ///
@@ -56,7 +57,7 @@ Future<GeminiHttpResponse> _defaultGeminiTransport(
   List<int>? body,
   required Duration timeout,
 }) async {
-  final client = HttpClient();
+  final client = HttpClient()..connectionTimeout = timeout;
   try {
     final request =
         body == null ? await client.getUrl(url) : await client.postUrl(url);
@@ -74,11 +75,31 @@ Future<GeminiHttpResponse> _defaultGeminiTransport(
 
 String _menuText(Object? mid, Object? name) => '  ID: $mid | $name';
 
-String buildMenuBlock(Map<Object?, Object?> foodData) {
+String buildMenuBlock(
+  Map<Object?, Object?> foodData, {
+  Map<String, String> soups = const {},
+  String language = 'cs',
+}) {
+  final canonSoups = <String, String>{};
+  for (final e in soups.entries) {
+    final text = e.value.trim();
+    if (text.isNotEmpty) {
+      canonSoups[canonicalDayKey(e.key)] = text;
+    }
+  }
   final lines = <String>[];
   for (final entry in (foodData).entries) {
     final meals = entry.value;
     final items = <String>[];
+    final soup = canonSoups.isEmpty
+        ? null
+        : (soups['${entry.key}']?.trim().isNotEmpty == true
+            ? soups['${entry.key}']!.trim()
+            : canonSoups[canonicalDayKey(entry.key)]);
+    if (soup != null && soup.isNotEmpty) {
+      final label = language == 'en' ? 'Soup' : 'Polévka';
+      items.add('  ($label: $soup)');
+    }
     if (meals is Map) {
       for (final meal in meals.entries) {
         if ('${meal.key}'.contains('&-1&')) continue;
@@ -90,19 +111,64 @@ String buildMenuBlock(Map<Object?, Object?> foodData) {
   return lines.join('\n\n');
 }
 
-String buildPrompt(String pref, String menuBlock, [String language = 'cs']) {
+String buildPrompt(
+  String pref,
+  String menuBlock, [
+  String language = 'cs',
+  Set<int> avoidedAllergens = const {},
+  Iterable<String> blacklist = const [],
+]) {
+  final sortedAllergens = avoidedAllergens
+      .where(allergenNumbers.contains)
+      .toList()
+    ..sort();
+  final bannedWords = [
+    for (final w in blacklist)
+      if (w.trim().isNotEmpty) w.trim(),
+  ];
+  final extraLines = <String>[];
+  if (sortedAllergens.isNotEmpty) {
+    final list = [
+      for (final n in sortedAllergens)
+        '$n (${allergenName(n, language: language)})',
+    ].join(', ');
+    if (language == 'en') {
+      extraLines.add(
+        'Strictly avoid these EU allergens (numbers in parentheses after meals '
+        'are EU allergen codes; also avoid dishes clearly containing them even '
+        'if untagged): $list.',
+      );
+    } else {
+      extraLines.add(
+        'Přísně se vyhýbej těmto EU alergenům (čísla v závorkách u jídel jsou '
+        'kódy alergenů; vyhni se i jídlům, která je zjevně obsahují bez kódu): '
+        '$list.',
+      );
+    }
+  }
+  if (bannedWords.isNotEmpty) {
+    final list = bannedWords.join(', ');
+    if (language == 'en') {
+      extraLines.add('Avoid meals containing: $list.');
+    } else {
+      extraLines.add('Vyhýbej se jídlům obsahujícím: $list.');
+    }
+  }
+  final extra = extraLines.isEmpty ? '' : '${extraLines.join('\n')}\n';
   if (language == 'en') {
     return 'You are a lunch picker assistant. User preferences: \'$pref\'.\n'
+        '$extra'
         'Pick the single best meal for each day from this menu:\n'
         '$menuBlock\n\n'
-        'Answer with bullet points explaining the nutritional benefits '
-        'and end with a valid JSON block ```json {"DD.MM.YYYY": "meal_ID"} ```.';
+        'For each day give the day (DD.MM.YYYY), the meal ID exactly as '
+        'listed and a short reason explaining its nutritional benefits.';
   }
   return 'Jsi asistent pro výběr obědů. Uživatel má preference: \'$pref\'.\n'
+      '$extra'
       'Vyber pro každý den jedno nejvhodnější jídlo z následující nabídky:\n'
       '$menuBlock\n\n'
-      'Odpověz ve formátu odrážek s českým vysvětlením nutričních výhod '
-      'a na konci uveď platný JSON blok ```json {"DD.MM.YYYY": "ID_jidla"} ```.';
+      'Pro každý den uveď den (DD.MM.YYYY), ID jídla přesně podle nabídky '
+      'a krátké české zdůvodnění jeho nutričních výhod.';
 }
 
 final RegExp _tagStrip = RegExp(
@@ -344,7 +410,13 @@ Object? _extractText(Object? data) {
   final candidates = (data as Map)['candidates'] as List;
   final content = (candidates[0] as Map)['content'] as Map;
   final parts = content['parts'] as List;
-  return (parts[0] as Map)['text'];
+  // Thinking models may put thought parts before the answer: join the
+  // answer's text parts only.
+  return [
+    for (final part in parts)
+      if (part is Map && part['thought'] != true && part['text'] != null)
+        '${part['text']}',
+  ].join();
 }
 
 /// Tries Gemini (with retry), falls back to local keywords.
@@ -358,6 +430,9 @@ Future<(String, Map<String, String>)> recommendLunches(
   String apiKey, {
   String model = defaultGeminiModel,
   String language = 'cs',
+  Set<int> avoidedAllergens = const {},
+  Iterable<String> blacklist = const [],
+  Map<String, String> soups = const {},
   Duration timeout = const Duration(seconds: 30),
   int retries = 2,
   bool allowFallback = true,
@@ -374,14 +449,20 @@ Future<(String, Map<String, String>)> recommendLunches(
   }
   late final String menuBlock;
   try {
-    menuBlock = buildMenuBlock(foodData);
+    menuBlock = buildMenuBlock(foodData, soups: soups, language: language);
   } catch (_) {
     return fallback(foodData);
   }
   final key = apiKey.trim();
   if (key.isEmpty) return fallback(foodData);
   final send = transport ?? _defaultGeminiTransport;
-  final prompt = buildPrompt(pref, menuBlock, language);
+  final prompt = buildPrompt(
+    pref,
+    menuBlock,
+    language,
+    avoidedAllergens,
+    blacklist,
+  );
   final url = Uri.parse(
       'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent');
   final headers = {'Content-Type': 'application/json', 'x-goog-api-key': key};
@@ -438,6 +519,14 @@ Future<(String, Map<String, String>)> recommendLunches(
       lastErr = StateError('Gemini returned no usable meal picks');
     } catch (e) {
       lastErr = e;
+      // A rejected key or request fails the same way every time.
+      if (e is GeminiHttpStatusError &&
+          e.status >= 400 &&
+          e.status < 500 &&
+          e.status != 408 &&
+          e.status != 429) {
+        break;
+      }
     }
     if (attempt < retries) {
       await (sleep ?? Future.delayed)(Duration(seconds: 1 + attempt));

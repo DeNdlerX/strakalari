@@ -386,13 +386,14 @@ const Tokens lightTokens = Tokens(
   border: Color(0xFFD8E0EC),
   text: Color(0xFF111827),
   muted: Color(0xFF4B5565),
-  faint: Color(0xFF717D91),
+  // faint / yellow / orange keep 4.5:1 (WCAG AA) on every light surface.
+  faint: Color(0xFF5E6A7D),
   accent: Color(0xFF2559D9),
   accentText: Color(0xFFFFFFFF),
   green: Color(0xFF16794B),
-  yellow: Color(0xFFA16608),
+  yellow: Color(0xFF8F5A07),
   red: Color(0xFFC82841),
-  orange: Color(0xFFC85A0E),
+  orange: Color(0xFFAD4A0A),
   purple: Color(0xFF7335CC),
 );
 

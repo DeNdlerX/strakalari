@@ -163,7 +163,7 @@ Set<String> _sensitiveValues(
     if (text.isEmpty) continue;
     if (_isSecretKey(key)) {
       values.add(text);
-      if (cfg['${key}_encrypted'] == true) {
+      if (isEncryptedFlag(cfg['${key}_encrypted'])) {
         try {
           final decDir =
               key == 'gemini_api_key' ? (effectiveRoot ?? dataDir) : dataDir;
@@ -321,12 +321,14 @@ String redactText(
   if (isAccountsMode || rootDir != null) {
     values.addAll(allAccountSensitiveValues(rootDir: rootDir));
   }
-  final scrubbed = redactValues(text, values);
-  return scrubbed.replaceAllMapped(
-    _cookieHeaderLineRe,
-    (m) => '${m.group(1)}${m.group(2)}$redacted',
-  );
+  return redactCookieHeaders(redactValues(text, values));
 }
+
+/// Blanks the value of every `Cookie:` / `Set-Cookie:` header line in [text].
+String redactCookieHeaders(String text) => text.replaceAllMapped(
+      _cookieHeaderLineRe,
+      (m) => '${m.group(1)}${m.group(2)}$redacted',
+    );
 
 /// [redactText] against the config on disk, for code with no config at hand.
 ///
@@ -340,7 +342,7 @@ String redactWithSavedConfig(String text, {String? rootDir}) {
     if (effectiveRoot != null || hasAnyAccountFolder(getUserDataDir())) {
       final root = effectiveRoot ?? getUserDataDir();
       final values = allAccountSensitiveValues(rootDir: root);
-      return redactValues(text, values);
+      return redactCookieHeaders(redactValues(text, values));
     }
     Map<String, Object?>? config;
     try {

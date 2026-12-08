@@ -26,11 +26,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Same as the Flet build: the app's name, no Google backup of
-         config.json and the key file, the predictive back gesture. -->
+         config.json and the key file, the predictive back gesture.
+         Android 12+ still copies app data on a device-to-device transfer
+         despite allowBackup="false": data_extraction_rules stops that. -->
     <application
         android:label="Strakaláři"
         android:name="${applicationName}"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -115,7 +118,7 @@
              without Dart. -->
         <receiver
             android:name="io.github.dendlerx.strakalari.android.BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -143,6 +146,26 @@
 
         <service
             android:name="io.github.dendlerx.strakalari.android.TimetableWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Home-screen ordered lunches widget. -->
+        <receiver
+            android:name="io.github.dendlerx.strakalari.android.LunchesWidgetProvider"
+            android:exported="true"
+            android:label="@string/strakalari_lunches_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lunches_widget_info" />
+        </receiver>
+
+        <service
+            android:name="io.github.dendlerx.strakalari.android.LunchesWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>

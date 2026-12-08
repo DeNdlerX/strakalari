@@ -7,7 +7,6 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -192,21 +191,18 @@ public class TimetableWidgetService extends RemoteViewsService {
         rv.setInt(R.id.widget_item_root, "setBackgroundResource",
                 focused ? R.drawable.widget_item_focus_bg : R.drawable.widget_item_bg);
         rv.setTextViewText(R.id.widget_item_period, item.optString("period", ""));
-        rv.setTextColor(R.id.widget_item_period,
-                focused ? Color.parseColor("#5B9BFF") : Color.parseColor("#B5BDCE"));
+        WidgetColors.text(context, rv, R.id.widget_item_period, focused
+                ? R.color.strakalari_widget_focus_text : R.color.strakalari_widget_period);
         rv.setTextViewText(R.id.widget_item_time, item.optString("time", ""));
 
         rv.setTextViewText(R.id.widget_item_subject, item.optString("subject", "?"));
         rv.setInt(R.id.widget_item_subject, "setPaintFlags",
                 cancelled ? (Paint.ANTI_ALIAS_FLAG | Paint.STRIKE_THRU_TEXT_FLAG)
                         : Paint.ANTI_ALIAS_FLAG);
-        if (cancelled) {
-            rv.setTextColor(R.id.widget_item_subject, Color.parseColor("#6E768A"));
-        } else if ("change".equals(status)) {
-            rv.setTextColor(R.id.widget_item_subject, Color.parseColor("#7AB0FF"));
-        } else {
-            rv.setTextColor(R.id.widget_item_subject, Color.parseColor("#F0F4FC"));
-        }
+        WidgetColors.text(context, rv, R.id.widget_item_subject,
+                cancelled ? R.color.strakalari_widget_dim
+                        : "change".equals(status) ? R.color.strakalari_widget_change_text
+                        : R.color.strakalari_widget_text);
 
         if (!meta.isEmpty()) {
             rv.setTextViewText(R.id.widget_item_meta, meta);
@@ -215,11 +211,11 @@ public class TimetableWidgetService extends RemoteViewsService {
             rv.setViewVisibility(R.id.widget_item_meta, View.GONE);
         }
 
-        rv.setInt(R.id.widget_item_bar, "setBackgroundColor", barColorFor(status, focused));
+        WidgetColors.background(context, rv, R.id.widget_item_bar, barColorFor(status, focused));
 
         if (!badge.isEmpty()) {
             rv.setTextViewText(R.id.widget_item_badge, badge);
-            rv.setTextColor(R.id.widget_item_badge, badgeColorFor(status));
+            WidgetColors.text(context, rv, R.id.widget_item_badge, badgeColorFor(status));
             rv.setViewVisibility(R.id.widget_item_badge, View.VISIBLE);
         } else {
             rv.setViewVisibility(R.id.widget_item_badge, View.GONE);
@@ -229,38 +225,40 @@ public class TimetableWidgetService extends RemoteViewsService {
         return rv;
     }
 
+    /** Color resource of the lesson's side bar. */
     private static int barColorFor(String status, boolean focused) {
         if ("absent".equals(status)) {
-            return Color.parseColor("#F05454");
+            return R.color.strakalari_widget_bar_absent;
         }
         if ("excused".equals(status)) {
-            return Color.parseColor("#34C759");
+            return R.color.strakalari_widget_bar_excused;
         }
         if ("late".equals(status)) {
-            return Color.parseColor("#FF9F0A");
+            return R.color.strakalari_widget_bar_late;
         }
         if ("change".equals(status) || focused) {
-            return Color.parseColor("#4C8DFF");
+            return R.color.strakalari_widget_accent;
         }
         if ("cancelled".equals(status)) {
-            return Color.parseColor("#4A5162");
+            return R.color.strakalari_widget_bar_cancelled;
         }
-        return Color.parseColor("#2E3546");
+        return R.color.strakalari_widget_bar_default;
     }
 
+    /** Color resource of the lesson's badge text. */
     private static int badgeColorFor(String status) {
         if ("absent".equals(status)) {
-            return Color.parseColor("#FF7A7A");
+            return R.color.strakalari_widget_badge_absent;
         }
         if ("excused".equals(status)) {
-            return Color.parseColor("#5CE07D");
+            return R.color.strakalari_widget_badge_excused;
         }
         if ("late".equals(status)) {
-            return Color.parseColor("#FFB84D");
+            return R.color.strakalari_widget_badge_late;
         }
         if ("change".equals(status)) {
-            return Color.parseColor("#7AB0FF");
+            return R.color.strakalari_widget_change_text;
         }
-        return Color.parseColor("#8C95A8");
+        return R.color.strakalari_widget_muted;
     }
 }

@@ -110,7 +110,7 @@ If the app does not start at all, attach `log.txt` and `console.log`. They are i
 | macOS | `~/Library/Application Support/Strakalari` |
 | Linux | `~/.config/strakalari` |
 
-These files are not scrubbed, so look them over before you send them.
+These files are not fully scrubbed and issues are public: look them over and delete names, the school address and anything personal before you attach them.
 </details>
 
 ## Privacy

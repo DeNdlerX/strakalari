@@ -5,6 +5,7 @@ import 'package:app/features/absences/absences_controller.dart';
 import 'package:app/features/absences/absences_view.dart';
 import 'package:app/features/absences/limits_page.dart';
 import 'package:app/features/common/app_tokens.dart';
+import 'package:app/features/common/format.dart';
 import 'package:app/features/planner/planner_view.dart';
 import 'package:app/l10n/strings.dart';
 import 'package:app/shell/router.dart';
@@ -447,12 +448,24 @@ void main() {
     // Doubles: 5 h free -> 2, 2 h planned -> 1, 3.2 h reserve -> 1,
     // 32 h left -> 16.
     expect(
-        find.text(
-            'v dvouhodinovkách: volno 2 · naplánováno 1 · rezerva 1 · zbývá 16'),
+        find.text(keepPartsTogether(
+            'v dvouhodinovkách: volno 2 · naplánováno 1 · rezerva 1 · zbývá 16')),
         findsOneWidget);
     // Ordinary subjects keep hours.
-    expect(find.text('volno 5 h · naplánováno 1 h · rezerva 3 h · zbývá 21 h'),
+    expect(
+        find.text(keepPartsTogether(
+            'volno 5 h · naplánováno 1 h · rezerva 3 h · zbývá 21 h')),
         findsOneWidget);
+  });
+
+  test('budgetLineWrapsOnlyBetweenParts', () {
+    // A narrow phone wrapped "zbývá" and left its number alone on the
+    // next line: each part now stays whole, the colon may still break.
+    expect(
+      keepPartsTogether('v dvouhodinovkách: volno 0 · rezerva 1 · zbývá 6'),
+      'v__dvouhodinovkách: volno__0__· rezerva__1__· zbývá__6'
+          .replaceAll('__', '\u00A0'),
+    );
   });
 
   testWidgets(

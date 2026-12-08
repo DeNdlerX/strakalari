@@ -144,9 +144,8 @@ void _ownerOnly(String path) {
 /// This user's handshake token (32 hex chars), created on first use.
 ///
 /// Lives in the per-user data dir, so another OS user cannot read it.
-/// When the file cannot be created (read-only dir), a token derived
-/// from the user and data dir is used instead: not secret, but still
-/// per user. Matches `single_instance.instance_token`.
+/// When the file cannot be created (read-only dir), a random token for
+/// this process only is used instead (never a guessable derived one).
 Future<List<int>> instanceToken(String dataDir) async {
   final path = '$dataDir${Platform.pathSeparator}$instanceTokenFile';
   final file = File(path);
@@ -186,9 +185,11 @@ Future<List<int>> instanceToken(String dataDir) async {
     await tmp.rename(path);
     return token;
   } on FileSystemException {
-    // Read-only dir: derived token, still per user.
-    final digest = sha256.convert(utf8.encode('${_osUser()}|$dataDir')).toString();
-    return ascii.encode(digest.substring(0, 32));
+    // Read-only dir: a random token for this process only. A token derived
+    // from the user name and folder could be computed by another local
+    // user (and used to close this app); a second launch now just cannot
+    // reach this one and runs without duplicate protection.
+    return _randomToken();
   }
 }
 

@@ -182,7 +182,7 @@ final hasGrades = c.grades.isNotEmpty;
                 ),
                 SizedBox(width: t.gap),
                 SizedBox(
-                  width: panelWidth,
+                  width: w.sidePanelWidth(context, panelWidth),
                   child: ListView(
                     children: [
                       ...(selected != null
@@ -379,10 +379,11 @@ final selected = c.selectedSubject == summary.name;
       subParts.add(Strings.format(
           'marks_last', {'day': czDay(summary.lastDate)}));
     }
-    if (summary.forced) {
-      subParts.add(summary.scale == 'grade'
-          ? Strings.get('marks_scale_grade')
-          : '%');
+    // A school preset forces every subject's scale: nothing to point out.
+    if (summary.forced && !controller.hasPresetScale) {
+      subParts.add(Strings.get(summary.scale == 'grade'
+          ? 'marks_scale_grade'
+          : 'marks_scale_percent'));
     }
     final quarterly = _quarterlyBadge(summary);
     final titleRow = Wrap(
@@ -398,7 +399,13 @@ final selected = c.selectedSubject == summary.name;
         ?quarterly,
         if (summary.newCount > 0)
           _badge(
-              Strings.format('marks_new_badge', {'n': summary.newCount}),
+              Strings.format(
+                  summary.newCount == 1
+                      ? 'marks_new_badge_one'
+                      : summary.newCount <= 4
+                          ? 'marks_new_badge'
+                          : 'marks_new_badge_many',
+                  {'n': summary.newCount}),
               'ok'),
       ],
     );

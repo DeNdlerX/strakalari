@@ -209,6 +209,8 @@ class MarksController extends ChangeNotifier {
   /// Pre-fills the predictor's weight with an announced test's weight.
   void usePlannedWeight(String subject, String weight) {
     setDraft('marks:add:weight:$subject', weight);
+    // The predictor shows drafts only once the view rebuilds.
+    notifyListeners();
   }
 
   // -- drafts ----------------------------------------------------------------------------------------

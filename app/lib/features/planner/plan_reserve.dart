@@ -86,7 +86,7 @@ List<PlanSubject> applyReserve(
 /// '1 den' / '3 dny' / '5 dní' (Czech plural rules; English 1/other).
 String daysText(int n) {
   if (Strings.lang == 'en') {
-    return Strings.format('days_many', {'n': n});
+    return Strings.format(n == 1 ? 'days_one' : 'days_many', {'n': n});
   }
   if (n == 1) return Strings.format('days_one', {'n': n});
   if (n >= 2 && n <= 4) return Strings.format('days_few', {'n': n});

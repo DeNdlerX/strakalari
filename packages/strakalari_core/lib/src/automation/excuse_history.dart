@@ -455,11 +455,18 @@ class HistoryLock {
     final stopwatch = Stopwatch()..start();
     final timeout = Duration(microseconds: (timeoutS * 1e6).round());
     String? token;
-    while (true) {
-      token = tryFileLock('$historyPath.lock', staleAfterS: 900.0);
-      if (token != null) break;
-      if (stopwatch.elapsed >= timeout) break;
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+    try {
+      while (true) {
+        token = tryFileLock('$historyPath.lock', staleAfterS: 900.0);
+        if (token != null) break;
+        if (stopwatch.elapsed >= timeout) break;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    } on Object {
+      // Never keep the in-process mutex when the file lock failed: every
+      // later acquire would wait on it forever.
+      mutex.release();
+      rethrow;
     }
     if (token != null) {
       _token = token;

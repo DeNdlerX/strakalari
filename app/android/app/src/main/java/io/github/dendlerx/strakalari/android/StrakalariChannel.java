@@ -2,6 +2,9 @@ package io.github.dendlerx.strakalari.android;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -11,9 +14,12 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.AlarmClock;
 import android.provider.Settings;
+import android.widget.RemoteViews;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -28,6 +34,7 @@ import io.flutter.plugin.common.PluginRegistry;
 
 import java.security.KeyStore;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 
 import javax.crypto.Cipher;
@@ -70,6 +77,8 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
             "io.github.dendlerx.strakalari.android.ACTION_UPDATE_STATUS";
     static final String ACTION_REFRESH_WIDGET =
             "io.github.dendlerx.strakalari.android.ACTION_REFRESH_WIDGET";
+    static final String ACTION_REFRESH_LUNCHES_WIDGET =
+            "io.github.dendlerx.strakalari.android.ACTION_REFRESH_LUNCHES_WIDGET";
     static final String EVENTS_CHANNEL = "strakalari_events";
     static final int NOTIFICATION_PERMISSION_REQUEST = 7301;
     /** The Keystore alias; identical to {@code core/android.py}. */
@@ -283,6 +292,15 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
                 case "updateTimetableWidget":
                     result.success(updateTimetableWidget(stringArg(call, "payloadJson")));
                     return;
+                case "updateLunchesWidget":
+                    result.success(updateLunchesWidget(stringArg(call, "payloadJson")));
+                    return;
+                case "widgetState":
+                    result.success(widgetState(stringArg(call, "kind")));
+                    return;
+                case "pinWidget":
+                    result.success(pinWidget(stringArg(call, "kind")));
+                    return;
                 case "keystoreWrap":
                     result.success(keystoreWrap(bytesArg(call, "data")));
                     return;
@@ -303,12 +321,15 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
                 case "backgroundDone": {
                     Runnable hook = releaseHook;
                     releaseHook = null;
-                    if (hook != null) {
-                        hook.run();
-                    } else {
-                        RefreshReceiver.release(requireContext());
+                    if (hook == null) {
+                        Context ctx = requireContext();
+                        hook = () -> RefreshReceiver.release(ctx);
                     }
+                    // Reply first, then drop the engine on the next main-loop
+                    // turn: destroying it inside its own message handler loses
+                    // this reply and tears down the caller mid-call.
                     result.success(null);
+                    new Handler(Looper.getMainLooper()).post(hook);
                     return;
                 }
                 case "takeHeadlessReason": {
@@ -658,7 +679,88 @@ public class StrakalariChannel implements FlutterPlugin, ActivityAware,
         intent.setClassName(ctx.getPackageName(),
                 TimetableWidgetProvider.class.getName());
         ctx.sendBroadcast(intent);
+        publishPreview(ctx, "timetable");
         return true;
+    }
+
+    private boolean updateLunchesWidget(String payloadJson) {
+        Context ctx = requireContext();
+        ctx.getSharedPreferences(LunchesWidgetProvider.PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString("payload", payloadJson)
+                .commit();
+        Intent intent = new Intent(ACTION_REFRESH_LUNCHES_WIDGET);
+        intent.setClassName(ctx.getPackageName(),
+                LunchesWidgetProvider.class.getName());
+        ctx.sendBroadcast(intent);
+        publishPreview(ctx, "lunches");
+        return true;
+    }
+
+    // -- the in-app widget tip ---------------------------------------------------
+
+    private static ComponentName widgetProvider(Context ctx, String kind) {
+        return new ComponentName(ctx, "lunches".equals(kind)
+                ? LunchesWidgetProvider.class : TimetableWidgetProvider.class);
+    }
+
+    /** placed: the widget is on a home screen; canPin: the launcher can add it for us. */
+    private Map<String, Object> widgetState(String kind) {
+        Context ctx = requireContext();
+        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+        Map<String, Object> out = new HashMap<>();
+        out.put("placed", mgr.getAppWidgetIds(widgetProvider(ctx, kind)).length > 0);
+        out.put("canPin", Build.VERSION.SDK_INT >= 26 && mgr.isRequestPinAppWidgetSupported());
+        return out;
+    }
+
+    /** The widget with the user's data, or null (then the static sample shows). */
+    private static RemoteViews widgetPreview(Context ctx, String kind) {
+        return "lunches".equals(kind)
+                ? LunchesWidgetProvider.preview(ctx) : TimetableWidgetProvider.preview(ctx);
+    }
+
+    /**
+     * Asks the launcher to add the widget: it shows the widget with the
+     * user's own data and lets them place it.
+     */
+    private boolean pinWidget(String kind) {
+        if (Build.VERSION.SDK_INT < 26) {
+            return false;
+        }
+        Context ctx = requireContext();
+        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+        if (!mgr.isRequestPinAppWidgetSupported()) {
+            return false;
+        }
+        Bundle extras = null;
+        RemoteViews preview = widgetPreview(ctx, kind);
+        if (preview != null) {
+            extras = new Bundle();
+            extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview);
+        }
+        return mgr.requestPinAppWidget(widgetProvider(ctx, kind), extras, null);
+    }
+
+    /**
+     * Android 15+: the system widget picker shows the widget with the
+     * user's own data. The system limits how often this may change; a
+     * refused update just keeps the previous preview.
+     */
+    private static void publishPreview(Context ctx, String kind) {
+        if (Build.VERSION.SDK_INT < 35) {
+            return;
+        }
+        RemoteViews preview = widgetPreview(ctx, kind);
+        if (preview == null) {
+            return;
+        }
+        try {
+            AppWidgetManager.getInstance(ctx).setWidgetPreview(widgetProvider(ctx, kind),
+                    AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, preview);
+        } catch (RuntimeException ignored) {
+            // Only a nicer picker; never fails the widget update.
+        }
     }
 
     // -- Android Keystore (protects the password key) ------------------------------

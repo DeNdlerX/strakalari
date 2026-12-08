@@ -48,6 +48,16 @@ void main() {
     expect(logFile().lengthSync(), lessThan(100));
   });
 
+  test('aLogThatFillsUpWhileRunningIsRotated', () {
+    final log = openConsoleLog(dir.path)!;
+    log.writeln('x' * (consoleLogMaxBytes + 1));
+    log.writeln('after');
+    log.close();
+    expect(File('${logFile().path}.old').lengthSync(),
+        greaterThan(consoleLogMaxBytes));
+    expect(logFile().readAsStringSync(), 'after\n');
+  });
+
   test('anUnwritableFolderNeverStopsTheStart', () {
     expect(openConsoleLog('${dir.path}${Platform.pathSeparator}missing${Platform.pathSeparator}deeper'), isNull);
   });

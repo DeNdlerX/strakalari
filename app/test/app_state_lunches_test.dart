@@ -70,7 +70,7 @@ void main() {
         foodData,
         pref,
         apiKey, {
-        model = 'gemini-3.8-flash',
+        model = defaultGeminiModel,
         language = 'cs',
       }) async =>
           ('', {'16.09.2026': 'a&1&0', '17.09.2026': 'b&1&0'});
@@ -117,7 +117,7 @@ void main() {
         foodData,
         pref,
         apiKey, {
-        model = 'gemini-3.8-flash',
+        model = defaultGeminiModel,
         language = 'cs',
       }) async =>
           ('', {'07.09.2026': 'm1', '08.09.2026': 'm3'});
@@ -159,6 +159,62 @@ void main() {
       expect(state.startAiRecommend(), isFalse);
       await view.recommend();
       expect(view.controller.aiRunning, isTrue);
+    });
+
+    test('lunchPrefs syncs with gemini_prompt and manual AI filters blacklist',
+        () async {
+      final blFile = File('${tmp.path}/strava_blacklist.json')
+        ..writeAsStringSync('["vepřové"]', encoding: utf8);
+      final state = AppState(
+        configData: {
+          'gemini_api_key': 'AIza-test',
+          'gemini_prompt': 'lehká jídla',
+          'strava_allergens': [7],
+        },
+        data: {
+          'absence': {'M': 1.0},
+          'strava_meals': {
+            '08.09.2026': {
+              'm1': 'Vepřová pečeně(01 )',
+              'm2': 'Smetanová omáčka(07 )',
+              'm3': 'Kuřecí salát(09 )',
+            },
+          },
+        },
+      );
+      state.demoMode = false;
+      state.blacklistPathOverride = () => blFile.path;
+      state.isLunchOrderOpenOverride = (day, [now]) => true;
+      expect(state.lunchPrefs, 'lehká jídla');
+
+      expect(state.setLunchPrefs('hodně bílkovin'), isTrue);
+      expect(state.get('gemini_prompt'), 'hodně bílkovin');
+      expect(state.save({'gemini_prompt': 'spíš ryby'}), isTrue);
+      expect(state.lunchPrefs, 'spíš ryby');
+
+      Map<Object?, Object?>? seenMenu;
+      String? seenPref;
+      state.recommendLunchesFn = (
+        foodData,
+        pref,
+        apiKey, {
+        model = defaultGeminiModel,
+        language = 'cs',
+      }) async {
+        seenMenu = foodData;
+        seenPref = pref;
+        return ('', {'08.09.2026': 'm3'});
+      };
+      Future<void>? job;
+      state.spawn = (fn, name) {
+        job = fn();
+      };
+      expect(state.startAiRecommend(), isTrue);
+      await job;
+      expect(seenPref, 'spíš ryby');
+      final dayMeals = seenMenu!['08.09.2026'] as Map;
+      expect(dayMeals.keys, ['m3']);
+      expect(state.orders['08.09.2026'], 'm3');
     });
   });
 
@@ -507,7 +563,7 @@ void main() {
           foodData,
           pref,
           apiKey, {
-          model = 'gemini-3.8-flash',
+          model = defaultGeminiModel,
           language = 'cs',
         }) async =>
             ('', {'16.09.2026': 'a&1&0', '17.09.2026': 'b&1&0'});

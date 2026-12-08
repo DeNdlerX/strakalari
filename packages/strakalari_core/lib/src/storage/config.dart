@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import '../lunches/gemini.dart' show defaultGeminiModel;
 import '../lunches/lunch_cutoff.dart' as lunch_cutoff;
 import '../morning_brief.dart' as morning_brief;
 import '../planning/grades.dart' as grades;
@@ -50,7 +51,7 @@ const Map<String, Object> canonicalDefaults = {
   'absence_plan_reserve_pct': 10.0,
   'cache_ttl_hours': 24,
   'page_load_timeout_s': 60.0,
-  'gemini_model': 'gemini-3.8-flash',
+  'gemini_model': defaultGeminiModel,
   'gemini_api_key': '',
   'gemini_api_key_encrypted': false,
   'gemini_auto_enabled': false,
@@ -127,6 +128,7 @@ const Map<String, Object> canonicalDefaults = {
   'default_excuse_selection': 'first',
   'strava_order_mode': 'confirm',
   'strava_auto_cancel_lunches': true,
+  'strava_auto_unorder_all': false,
   // Allergen numbers (1–14) the diner avoids: meals listing one are
   // hidden and never picked automatically (lunches/allergens.dart).
   'strava_allergens': [],
@@ -366,6 +368,10 @@ List<String> validateConfig(Map<String, Object?> data) {
   if (autoCancel != null && autoCancel is! bool) {
     problems.add("'strava_auto_cancel_lunches' must be a boolean.");
   }
+  final autoUnorderAll = data['strava_auto_unorder_all'];
+  if (autoUnorderAll != null && autoUnorderAll is! bool) {
+    problems.add("'strava_auto_unorder_all' must be a boolean.");
+  }
   final backgroundRefresh = data['background_refresh'];
   if (backgroundRefresh != null && backgroundRefresh is! bool) {
     problems.add("'background_refresh' must be a boolean.");
@@ -458,7 +464,7 @@ List<String> validateConfig(Map<String, Object?> data) {
         "'language' must be 'cs' or 'en', "
         'got ${_repr(data['language'])}.');
   }
-  if ('${data['gemini_model'] ?? 'gemini-3.8-flash'}'.trim().isEmpty) {
+  if ('${data['gemini_model'] ?? defaultGeminiModel}'.trim().isEmpty) {
     problems.add("'gemini_model' must not be empty.");
   }
   final gInterval = _toIntViaFloat(data['gemini_interval_days'] ?? 2);
@@ -1071,7 +1077,7 @@ class ConfigManager {
     for (final entry in data.entries) {
       if (_touched.contains(entry.key) ||
           !_baseline.containsKey(entry.key) ||
-          _baseline[entry.key] != entry.value) {
+          !jsonEquals(_baseline[entry.key], entry.value)) {
         merged[entry.key] = entry.value;
       }
     }

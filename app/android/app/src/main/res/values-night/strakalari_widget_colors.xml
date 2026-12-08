@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home-screen widgets on a dark system theme (values/: light). -->
+    <color name="strakalari_widget_bg">#13161F</color>
+    <color name="strakalari_widget_border">#262C3C</color>
+    <color name="strakalari_widget_item_bg">#1C202E</color>
+    <color name="strakalari_widget_focus_bg">#20283E</color>
+    <color name="strakalari_widget_nav_bg">#1F2536</color>
+    <color name="strakalari_widget_pause_bg">#161A25</color>
+    <color name="strakalari_widget_pause_border">#2A3144</color>
+
+    <color name="strakalari_widget_text">#F0F4FC</color>
+    <color name="strakalari_widget_nav_text">#C8D0E0</color>
+    <color name="strakalari_widget_period">#B5BDCE</color>
+    <color name="strakalari_widget_muted">#8C95A8</color>
+    <color name="strakalari_widget_time">#7D8699</color>
+    <color name="strakalari_widget_dim">#6E768A</color>
+    <color name="strakalari_widget_focus_text">#5B9BFF</color>
+    <color name="strakalari_widget_change_text">#7AB0FF</color>
+
+    <color name="strakalari_widget_accent">#4C8DFF</color>
+    <color name="strakalari_widget_bar_absent">#F05454</color>
+    <color name="strakalari_widget_bar_excused">#34C759</color>
+    <color name="strakalari_widget_bar_late">#FF9F0A</color>
+    <color name="strakalari_widget_bar_cancelled">#4A5162</color>
+    <color name="strakalari_widget_bar_default">#2E3546</color>
+
+    <color name="strakalari_widget_badge_absent">#FF7A7A</color>
+    <color name="strakalari_widget_badge_excused">#5CE07D</color>
+    <color name="strakalari_widget_badge_late">#FFB84D</color>
+</resources>

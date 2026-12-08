@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../controllers/app_state.dart';
 
 import '../common/app_tokens.dart';
+import '../common/widget_tip.dart';
 import 'timetable_controller.dart';
 import 'timetable_view.dart';
 
@@ -49,7 +50,8 @@ class LiveTimetableView extends ConsumerWidget {
     final s = ref.watch(appStateProvider);
     final tok = tokens ?? s.appTokens;
     final controller = timetableControllerFor(s);
-    if (controller.weeks().isNotEmpty) {
+    final hasData = controller.weeks().isNotEmpty;
+    if (hasData) {
       s.tutorialOffer('timetable');
     }
     return TimetableView(
@@ -58,6 +60,13 @@ class LiveTimetableView extends ConsumerWidget {
       narrow: narrow,
       now: now,
       updatedLabel: s.updatedLabelFor('timetable'),
+      tip: hasData && s.widgetTipVisible('timetable')
+          ? WidgetTip(
+              kind: 'timetable',
+              tok: tok,
+              onDismiss: () => s.hideWidgetTip('timetable'),
+            )
+          : null,
     );
   }
 }

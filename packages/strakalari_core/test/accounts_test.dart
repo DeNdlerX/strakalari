@@ -149,7 +149,7 @@ void main() {
 
   test('configKeyClassificationMatchesDesignSpec', () {
     expect(globalConfigKeys.length, 25);
-    expect(canonicalDefaults.length, 81);
+    expect(canonicalDefaults.length, 82);
     for (final k in globalConfigKeys) {
       expect(canonicalDefaults.containsKey(k), isTrue, reason: 'Missing $k');
     }
@@ -158,8 +158,9 @@ void main() {
     expect(globalConfigKeys, contains('refresh_wifi_always_fast'));
     final perAccount =
         canonicalDefaults.keys.where((k) => !globalConfigKeys.contains(k));
-    expect(perAccount.length, 56);
+    expect(perAccount.length, 57);
     expect(perAccount, contains('background_refresh'));
+    expect(perAccount, contains('strava_auto_unorder_all'));
   });
 
   group('Item 1: Desktop layout move', () {

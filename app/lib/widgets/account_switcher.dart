@@ -401,7 +401,11 @@ Future<bool> showDeleteAccountDialog(
           key: const Key('acc:delete_confirm'),
           style: FilledButton.styleFrom(
             backgroundColor: tok.red,
-            foregroundColor: Colors.white,
+            // White on the dark theme's light red is unreadable (2.9:1):
+            // pick whichever of white / near-black contrasts more.
+            foregroundColor: tok.red.computeLuminance() > 0.179
+                ? const Color(0xFF0B0E14)
+                : Colors.white,
           ),
           onPressed: () => Navigator.of(dlgCtx).pop(true),
           child: Text(Strings.get('account_delete_confirm')),

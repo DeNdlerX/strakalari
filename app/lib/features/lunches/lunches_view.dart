@@ -18,6 +18,7 @@ class LunchesView extends StatelessWidget {
   final bool narrow;
   final String updatedLabel;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenAiSettings;
   final Future<void> Function()? onRecommend;
   /// Sends the picks. Returns what to tell the user right away (e.g.
   /// "already running"), null for nothing: a started send reports its
@@ -25,15 +26,20 @@ class LunchesView extends StatelessWidget {
   final Future<String?> Function(Map<String, String> payload)? onSubmit;
   final DateTime Function()? nowFor;
 
+  /// Shown above the picking hint (the widget tip).
+  final Widget? tip;
+
   const LunchesView({
     super.key,
     required this.controller,
     this.narrow = false,
     this.updatedLabel = '',
     this.onOpenSettings,
+    this.onOpenAiSettings,
     this.onRecommend,
     this.onSubmit,
     this.nowFor,
+    this.tip,
   });
 
   @override
@@ -226,7 +232,7 @@ class LunchesView extends StatelessWidget {
     );
     if (narrow && !sidebarOpen) {
       // Phone: one scrolling page.
-      return spaced([header, hint, sendRow, ...menu]);
+      return spaced([header, ?tip, hint, sendRow, ...menu]);
     }
     if (narrow) {
       return Column(
@@ -242,6 +248,7 @@ class LunchesView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: tok.gap,
       children: [
+        ?tip,
         hint,
         sendRow,
         Expanded(child: spaced(menu)),
@@ -259,7 +266,9 @@ class LunchesView extends StatelessWidget {
             children: [
               Expanded(child: left),
               if (sidebarOpen)
-                SizedBox(width: 360, child: _sidebar(context, tok)),
+                SizedBox(
+                    width: w.sidePanelWidth(context, 360),
+                    child: _sidebar(context, tok)),
             ],
           ),
         ),
@@ -734,6 +743,13 @@ class LunchesView extends StatelessWidget {
             ),
           ),
           IconButton(
+            key: const Key('lunch:open_ai_settings'),
+            tooltip: Strings.get('ai_settings_open'),
+            iconSize: 18,
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: onOpenAiSettings ?? onOpenSettings,
+          ),
+          IconButton(
             tooltip: Strings.get('hide_sidebar'),
             iconSize: 18,
             icon: const Icon(Icons.close),
@@ -742,28 +758,77 @@ class LunchesView extends StatelessWidget {
         ],
       ),
       SizedBox(height: tok.gap),
+      _autoOrderCard(context, tok),
+      SizedBox(height: tok.gap),
       _aiCard(context, tok),
       SizedBox(height: tok.gap),
-      _blacklistCard(context, tok),
-      SizedBox(height: tok.gap),
-      _allergenCard(context, tok),
+      _filtersCard(context, tok),
+      SizedBox(height: tok.pad * 2),
     ],
   );
 
-  /// Tick the allergens to avoid; the chips double as the legend of
-  /// what each number means.
-  Widget _allergenCard(BuildContext context, Tokens tok) {
+  /// Compact auto-ordering controls right in the Lunches panel.
+  Widget _autoOrderCard(BuildContext context, Tokens tok) {
     final c = controller;
+    final hasKey = (c.get('gemini_api_key') ?? '').toString().isNotEmpty;
+    final autoOn = c.autoOrderEnabled;
+    final autoUnorderAll = c.autoUnorderAllEnabled;
+    final aiAuto = c.aiAutoEnabled;
+    final anyAuto = autoOn || autoUnorderAll;
+    final statusText = !anyAuto
+        ? Strings.get('lunch_auto_status_manual')
+        : (c.automationPaused
+              ? Strings.get('lunch_auto_status_paused')
+              : (autoOn
+                    ? Strings.get('lunch_auto_status_auto')
+                    : Strings.get('lunch_auto_status_unorder')));
+    final statusKind = !anyAuto
+        ? 'muted'
+        : (c.automationPaused ? 'warning' : 'sent');
+    final interval = c.aiIntervalDays;
+    final intervalChoices = <int>[
+      1,
+      2,
+      3,
+      7,
+      if (!const [1, 2, 3, 7].contains(interval)) interval,
+    ]..sort();
+
+    Widget compactSwitch({
+      required Key key,
+      required String label,
+      required bool value,
+      required ValueChanged<bool> onChanged,
+    }) => Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile(
+        key: key,
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          label,
+          style: TextStyle(color: tok.text, fontSize: tok.fsSmall),
+        ),
+        value: value,
+        onChanged: onChanged,
+      ),
+    );
+
     return w.AppCard(
       tok: tok,
       children: [
         Row(
           spacing: 8,
           children: [
-            Icon(Icons.health_and_safety_outlined, size: 18, color: tok.muted),
+            Icon(
+              Icons.bolt_outlined,
+              size: 18,
+              color: anyAuto && !c.automationPaused ? tok.accent : tok.muted,
+            ),
             Expanded(
               child: Text(
-                Strings.get('allergens'),
+                Strings.get('lunch_auto_section'),
                 style: TextStyle(
                   color: tok.text,
                   fontSize: tok.fsBody,
@@ -771,57 +836,108 @@ class LunchesView extends StatelessWidget {
                 ),
               ),
             ),
-            w.Badge(text: '${c.avoidedAllergens.length}', tok: tok),
+            w.Badge(text: statusText, tok: tok, kind: statusKind),
           ],
         ),
-        Text(
-          Strings.get('allergens_hint'),
-          style: TextStyle(color: tok.muted, fontSize: tok.fsSmall),
+        compactSwitch(
+          key: const Key('lunch:auto_order'),
+          label: Strings.get('lunch_auto_order_switch'),
+          value: autoOn,
+          onChanged: (v) async {
+            await c.setAutoOrder(v);
+          },
         ),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final n in core.allergenNumbers)
-              _allergenChip(context, tok, n, c.avoidedAllergens.contains(n)),
-          ],
+        compactSwitch(
+          key: const Key('lunch:auto_unorder_all'),
+          label: Strings.get('auto_unorder_all_label'),
+          value: autoUnorderAll,
+          onChanged: (v) async {
+            await c.setAutoUnorderAll(v);
+          },
         ),
+        if (anyAuto && c.automationPaused)
+          Text(
+            Strings.get('lunch_auto_paused_note'),
+            style: TextStyle(color: tok.yellow, fontSize: tok.fsTiny),
+          ),
+        if (autoOn) ...[
+          if (hasKey) ...[
+            compactSwitch(
+              key: const Key('lunch:ai_auto'),
+              label: Strings.get('lunch_auto_ai_switch'),
+              value: aiAuto,
+              onChanged: (v) {
+                if (!c.setAiAutoEnabled(v)) {
+                  appSnack(context, Strings.get('save_failed'));
+                }
+              },
+            ),
+            if (aiAuto)
+              Row(
+                spacing: 8,
+                children: [
+                  Text(
+                    Strings.get('lunch_auto_interval_every'),
+                    style: TextStyle(color: tok.muted, fontSize: tok.fsTiny),
+                  ),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final d in intervalChoices)
+                          ChoiceChip(
+                            key: Key('lunch:interval:$d'),
+                            label: Text(
+                              Strings.format('lunch_interval_days_chip', {
+                                'n': d,
+                              }),
+                            ),
+                            selected: interval == d,
+                            visualDensity: VisualDensity.compact,
+                            labelStyle: TextStyle(fontSize: tok.fsTiny),
+                            onSelected: (_) {
+                              if (!c.setAiIntervalDays(d)) {
+                                appSnack(context, Strings.get('save_failed'));
+                              }
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+          ] else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('lunch:setup_key'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: onOpenAiSettings ?? onOpenSettings,
+                icon: const Icon(Icons.key_outlined, size: 16),
+                label: Text(Strings.get('lunch_auto_need_key')),
+              ),
+            ),
+          compactSwitch(
+            key: const Key('lunch:auto_cancel'),
+            label: Strings.get('auto_cancel_lunches_label'),
+            value: c.autoCancelEnabled,
+            onChanged: (v) {
+              if (!c.setAutoCancel(v)) {
+                appSnack(context, Strings.get('save_failed'));
+              }
+            },
+          ),
+        ],
       ],
     );
   }
-
-  Widget _allergenChip(BuildContext context, Tokens tok, int n, bool on) =>
-      FilterChip(
-        key: Key('allergen:$n'),
-        selected: on,
-        visualDensity: VisualDensity.compact,
-        checkmarkColor: tok.red,
-        selectedColor: tintColor(tok.red, 0.16),
-        side: BorderSide(color: on ? tok.red : tok.border),
-        label: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: n.toString().padLeft(2, '0'),
-                style: TextStyle(
-                  color: on ? tok.red : tok.muted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              TextSpan(
-                text: '  ${Strings.get('allergen_$n')}',
-                style: TextStyle(color: tok.text),
-              ),
-            ],
-          ),
-          style: TextStyle(fontSize: tok.fsSmall),
-        ),
-        onSelected: (_) {
-          if (!controller.toggleAllergen(n)) {
-            appSnack(context, Strings.get('save_failed'));
-          }
-        },
-      );
 
   /// Runs the AI recommendation flow (or snacks why it cannot run).
   /// Port of `LunchView.recommend`.
@@ -860,7 +976,7 @@ class LunchesView extends StatelessWidget {
                 ),
               ),
             ),
-            if (model.isNotEmpty) w.Badge(text: model, tok: tok),
+            if (hasKey && model.isNotEmpty) w.Badge(text: model, tok: tok),
           ],
         ),
         _PrefsField(
@@ -872,37 +988,11 @@ class LunchesView extends StatelessWidget {
             c.lunchPrefs = v;
             c.setLunchPrefsHook?.call(v);
           },
+          onCommit: (v) {
+            c.lunchPrefs = v;
+            c.saveLunchPrefsHook?.call(v);
+          },
         ),
-        if (!hasKey) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Icon(Icons.info_outline, size: 16, color: tok.accent),
-              Expanded(
-                child: Text(
-                  Strings.get('ai_no_key'),
-                  style: TextStyle(color: tok.muted, fontSize: tok.fsSmall),
-                ),
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => openUrl(aiStudioUrl),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(Strings.get('ai_key_link')),
-              ),
-              OutlinedButton(
-                onPressed: onOpenSettings,
-                child: Text(Strings.get('go_to_settings')),
-              ),
-            ],
-          ),
-        ],
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -911,21 +1001,52 @@ class LunchesView extends StatelessWidget {
               onPressed: !hasKey || c.aiRunning
                   ? null
                   : () async {
+                      c.saveLunchPrefsHook?.call(c.lunchPrefs);
                       await recommend(context);
                     },
               icon: const Icon(Icons.auto_awesome_outlined, size: 18),
               label: Text(Strings.get('recommend')),
             ),
             OutlinedButton(
-              onPressed: () => c.applyFoodFilter(c.lunchPrefs),
+              onPressed: () {
+                c.saveLunchPrefsHook?.call(c.lunchPrefs);
+                c.applyFoodFilter(c.lunchPrefs);
+              },
               child: Text(Strings.get('apply_filter_long')),
             ),
           ],
         ),
-        Text(
-          Strings.get('filter_hint'),
-          style: TextStyle(color: tok.faint, fontSize: tok.fsSmall),
-        ),
+        if (!hasKey)
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: onOpenAiSettings ?? onOpenSettings,
+                icon: const Icon(Icons.key_outlined, size: 16),
+                label: Text(Strings.get('lunch_auto_need_key')),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => openUrl(aiStudioUrl),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: Text(Strings.get('ai_key_link')),
+              ),
+            ],
+          ),
         if (c.aiRunning) ...[
           Row(
             spacing: 8,
@@ -958,7 +1079,9 @@ class LunchesView extends StatelessWidget {
     );
   }
 
-  Widget _blacklistCard(BuildContext context, Tokens tok) {
+  /// Unified, uncluttered card for ingredient blacklist chips and collapsible
+  /// EU allergens.
+  Widget _filtersCard(BuildContext context, Tokens tok) {
     final c = controller;
     final words = c.blacklistWords();
     return w.AppCard(
@@ -981,40 +1104,28 @@ class LunchesView extends StatelessWidget {
             w.Badge(text: '${words.length}', tok: tok),
           ],
         ),
-        Text(
-          Strings.get('blacklist_hint'),
-          style: TextStyle(color: tok.muted, fontSize: tok.fsSmall),
-        ),
         if (words.isEmpty)
           Text(
             Strings.get('no_blacklist'),
             style: TextStyle(color: tok.faint, fontSize: tok.fsSmall),
-          ),
-        for (final word in words)
-          Container(
-            padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
-            decoration: BoxDecoration(
-              color: tok.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: tok.border),
-            ),
-            child: Row(
-              spacing: 4,
-              children: [
-                Expanded(
-                  child: Text(
+          )
+        else
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final word in words)
+                InputChip(
+                  label: Text(
                     word,
                     style: TextStyle(color: tok.text, fontSize: tok.fsSmall),
                   ),
+                  visualDensity: VisualDensity.compact,
+                  deleteIcon: const Icon(Icons.close, size: 16),
+                  deleteButtonTooltipMessage: Strings.get('delete'),
+                  onDeleted: () => c.removeBlacklistWord(word),
                 ),
-                IconButton(
-                  tooltip: Strings.get('delete'),
-                  iconSize: 18,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => c.removeBlacklistWord(word),
-                ),
-              ],
-            ),
+            ],
           ),
         _BlacklistAdd(
           tok: tok,
@@ -1029,6 +1140,16 @@ class LunchesView extends StatelessWidget {
               return false;
             }
             return true;
+          },
+        ),
+        Divider(height: 12, color: tok.border),
+        _AllergenSection(
+          tok: tok,
+          avoided: c.avoidedAllergens,
+          onToggle: (n) {
+            if (!c.toggleAllergen(n)) {
+              appSnack(context, Strings.get('save_failed'));
+            }
           },
         ),
       ],
@@ -1050,20 +1171,147 @@ class LunchesView extends StatelessWidget {
   }
 }
 
+/// Collapsible EU allergen picker: shows only active avoided allergens when
+/// collapsed and reveals all 14 chips on tap so the panel stays uncluttered.
+class _AllergenSection extends StatefulWidget {
+  final Tokens tok;
+  final Set<int> avoided;
+  final ValueChanged<int> onToggle;
+
+  const _AllergenSection({
+    required this.tok,
+    required this.avoided,
+    required this.onToggle,
+  });
+
+  @override
+  State<_AllergenSection> createState() => _AllergenSectionState();
+}
+
+class _AllergenSectionState extends State<_AllergenSection> {
+  bool _expanded = false;
+
+  Widget _chip(int n, bool on) {
+    final tok = widget.tok;
+    return FilterChip(
+      key: Key('allergen:$n'),
+      selected: on,
+      visualDensity: VisualDensity.compact,
+      checkmarkColor: tok.red,
+      selectedColor: tintColor(tok.red, 0.16),
+      side: BorderSide(color: on ? tok.red : tok.border),
+      label: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: n.toString().padLeft(2, '0'),
+              style: TextStyle(
+                color: on ? tok.red : tok.muted,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            TextSpan(
+              text: '  ${Strings.get('allergen_$n')}',
+              style: TextStyle(color: tok.text),
+            ),
+          ],
+        ),
+        style: TextStyle(fontSize: tok.fsSmall),
+      ),
+      onSelected: (_) => widget.onToggle(n),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tok = widget.tok;
+    final active = widget.avoided.toList()..sort();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        InkWell(
+          key: const Key('allergen:toggle'),
+          borderRadius: BorderRadius.circular(tok.radiusSm),
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              spacing: 8,
+              children: [
+                Icon(
+                  Icons.health_and_safety_outlined,
+                  size: 18,
+                  color: active.isNotEmpty ? tok.red : tok.muted,
+                ),
+                Expanded(
+                  child: Text(
+                    Strings.get('allergens'),
+                    style: TextStyle(
+                      color: tok.text,
+                      fontSize: tok.fsBody,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                w.Badge(
+                  text: '${active.length}',
+                  tok: tok,
+                  kind: active.isNotEmpty ? 'warning' : 'muted',
+                ),
+                Icon(
+                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                  color: tok.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!_expanded && active.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final n in active) _chip(n, true),
+            ],
+          ),
+        if (_expanded) ...[
+          Text(
+            Strings.get('allergens_hint'),
+            style: TextStyle(color: tok.muted, fontSize: tok.fsTiny),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final n in core.allergenNumbers)
+                _chip(n, widget.avoided.contains(n)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// Caption above a multi-line box with a hint (Python `labeled_field`);
-/// keeps its own controller so typing survives rebuilds.
+/// keeps its own controller so typing survives rebuilds and syncs with
+/// `gemini_prompt` on blur.
 class _PrefsField extends StatefulWidget {
   final Tokens tok;
   final String label;
   final String hint;
   final String value;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onCommit;
   const _PrefsField({
     required this.tok,
     required this.label,
     required this.hint,
     required this.value,
     required this.onChanged,
+    this.onCommit,
   });
 
   @override
@@ -1074,9 +1322,31 @@ class _PrefsFieldState extends State<_PrefsField> {
   late final TextEditingController _c = TextEditingController(
     text: widget.value,
   );
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) {
+        widget.onCommit?.call(_c.text);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _PrefsField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus &&
+        widget.value != oldWidget.value &&
+        widget.value != _c.text) {
+      _c.text = widget.value;
+    }
+  }
 
   @override
   void dispose() {
+    _focus.dispose();
     _c.dispose();
     super.dispose();
   }
@@ -1098,8 +1368,9 @@ class _PrefsFieldState extends State<_PrefsField> {
         ),
         TextField(
           controller: _c,
-          minLines: 3,
-          maxLines: null,
+          focusNode: _focus,
+          minLines: 2,
+          maxLines: 5,
           style: TextStyle(color: tok.text, fontSize: tok.fsBody),
           decoration: InputDecoration(hintText: widget.hint),
           onChanged: widget.onChanged,

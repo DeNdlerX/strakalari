@@ -388,6 +388,9 @@ class BakalariSessionPool {
     }
 
     session.onCookiesChanged = (cookies, renewedAt) {
+      // An evicted session (logout, password change) must not write its
+      // cookies back after the stored copy was deleted.
+      if (entry.evicted) return;
       entry.renewedAt = renewedAt.toUtc();
       if (dataDir != null && dataDir.isNotEmpty) {
         saveStoredSession(

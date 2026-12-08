@@ -22,6 +22,12 @@ const Map<String, Map<String, String>> messages = {
     'en':
         'The server did not answer within the time limit — your internet connection is probably slow or unstable. Try again, raise the connection timeout in Settings, or switch to a faster network.',
   },
+  'insecure_http_login': {
+    'cs':
+        'Adresa {host} používá nešifrované http://, heslo by šlo po síti čitelně, proto se aplikace nepřihlásí. V Nastavení zadejte adresu s https://.',
+    'en':
+        '{host} uses unencrypted http://, so the password would travel in the clear and the app will not log in. Enter the https:// address in Settings.',
+  },
   'bak_login_rejected': {
     'cs':
         'Přihlášení k Bakalářům selhalo — zkontrolujte jméno a heslo v Nastavení. (Bakaláři: {detail})',
@@ -273,6 +279,21 @@ const Map<String, Map<String, String>> messages = {
   'widget_substitution': {'cs': 'Suplování', 'en': 'Substitution'},
   'widget_room_change': {'cs': 'Jiná učebna', 'en': 'Room change'},
   'widget_change': {'cs': 'Změna', 'en': 'Change'},
+  'widget_lunches_title': {
+    'cs': 'Objednané obědy',
+    'en': 'Ordered lunches'
+  },
+  'widget_lunches_empty': {
+    'cs': 'Žádné objednané obědy',
+    'en': 'No ordered lunches'
+  },
+  'widget_lunches_disabled': {
+    'cs': 'Strava.cz je vypnutá',
+    'en': 'Strava.cz is turned off'
+  },
+  'widget_lunches_count_one': {'cs': '{n} oběd', 'en': '{n} lunch'},
+  'widget_lunches_count_few': {'cs': '{n} obědy', 'en': '{n} lunches'},
+  'widget_lunches_count_many': {'cs': '{n} obědů', 'en': '{n} lunches'},
   // The phone's background notification as an overview (core/status_notification.py).
   'status_today': {'cs': 'dnes', 'en': 'today'},
   'status_tomorrow': {'cs': 'zítra', 'en': 'tomorrow'},

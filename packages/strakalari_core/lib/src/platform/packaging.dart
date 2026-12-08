@@ -50,9 +50,12 @@ String _hostPlatformName() {
 /// there, and the data dir is the app's private storage.
 bool isMobile() => mobilePlatform() != null;
 
-/// Build-stamped phone distribution channel (`'play'` for Google Play).
-/// Null in the repo — mirrors the missing `_distribution.py`.
-String? androidDistributionChannel;
+/// Build-stamped phone distribution channel (`'play'` for Google Play):
+/// `--dart-define=DISTRIBUTION_CHANNEL=play`, which `tool/build_android.dart`
+/// passes for the Play app bundle. Null otherwise (the GitHub APK).
+const _builtDistributionChannel = String.fromEnvironment('DISTRIBUTION_CHANNEL');
+String? androidDistributionChannel =
+    _builtDistributionChannel.isEmpty ? null : _builtDistributionChannel;
 
 /// `'play'` / `'app_store'` when the phone app came from a store (which
 /// then owns updates), null for the GitHub APK and off the phone.

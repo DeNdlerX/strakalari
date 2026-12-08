@@ -22,6 +22,19 @@ import '../i18n.dart';
 
 /// Web root of the configured Bakaláři URL, without a trailing slash.
 ///
+/// True when [url] is plain `http://` to a host other than this computer:
+/// a login there would send the password unencrypted. Loopback hosts
+/// (the local demo server) stay allowed.
+bool isPlainHttpRemote(String url) {
+  if (!url.toLowerCase().startsWith('http://')) return false;
+  final host = (Uri.tryParse(url)?.host ?? '').toLowerCase();
+  return !(host == 'localhost' ||
+      host.endsWith('.localhost') ||
+      host == '::1' ||
+      host == '[::1]' ||
+      host.startsWith('127.'));
+}
+
 /// Users paste whatever the address bar showed (`bakaweb.x.cz`,
 /// `https://bakaweb.x.cz/login`, `…/next/komens.aspx`); page names
 /// are dropped so a school hosted under a sub-path keeps that path.
@@ -614,6 +627,17 @@ class BakalariSession {
   final HttpTransport _transport;
   final Map<String, String> _cookies = {};
 
+  /// Hosts that get the session cookies: the school's own host and any
+  /// host that set a cookie in this session (a school whose address
+  /// redirects to its Bakaláři host). Never an unrelated redirect target.
+  late final Set<String> _cookieHosts = {Uri.parse(root).host.toLowerCase()};
+
+  bool _sendsCookiesTo(Uri uri) {
+    // No downgrade: cookies of an https school never travel over http.
+    if (uri.scheme == 'http' && root.startsWith('https://')) return false;
+    return _cookieHosts.contains(uri.host.toLowerCase());
+  }
+
   /// Read-only snapshot of the session's current cookies.
   Map<String, String> get cookies => Map.unmodifiable(_cookies);
 
@@ -665,6 +689,7 @@ class BakalariSession {
       try {
         final cookie = Cookie.fromSetCookieValue(value);
         if (cookie.name.isNotEmpty) {
+          _cookieHosts.add(resp.url.host.toLowerCase());
           if (!hadCookies || _cookies.containsKey(cookie.name)) {
             renewedExistingOrSet = true;
           }
@@ -716,7 +741,7 @@ class BakalariSession {
           'User-Agent': _userAgent!,
         ...currentHeaders,
       };
-      if (_cookies.isNotEmpty) {
+      if (_cookies.isNotEmpty && _sendsCookiesTo(currentUri)) {
         requestHeaders['cookie'] = _cookies.entries
             .map((e) => '${e.key}=${e.value}')
             .join('; ');
@@ -776,8 +801,10 @@ class BakalariSession {
                   currentMethod != 'GET')) {
             currentMethod = 'GET';
             currentBody = null;
-            currentHeaders.remove('content-type');
-            currentHeaders.remove('content-length');
+            currentHeaders.removeWhere((name, _) => const {
+                  'content-type',
+                  'content-length',
+                }.contains(name.toLowerCase()));
           }
           continue;
         }
@@ -805,9 +832,8 @@ class BakalariSession {
   /// Does not download `/dashboard` (49 KB) when `GET /login` or `POST /Login`
   /// redirects there on the same host (F6 §4.1).
   Future<void> login() async {
-    if (root.startsWith('http://')) {
-      log('Warning: Bakaláři URL uses plain http:// — '
-          'credentials will travel unencrypted.');
+    if (isPlainHttpRemote(root)) {
+      throw UserError(t('insecure_http_login', args: {'host': Uri.parse(root).host}));
     }
     final rootUri = Uri.parse(root);
     final loginPath = _normPath(Uri.parse('$root/login'));
@@ -826,6 +852,8 @@ class BakalariSession {
           if (sameHost(target) && targetPath == dashboardPath) {
             // The session cookie is still valid: /login went straight to /dashboard.
             loggedIn = true;
+            // Record the renewal, or every later checkout repeats GET /login.
+            _notifyCookiesAfterLogin();
             return;
           }
           final httpToHttps = page.url.scheme == 'http' &&

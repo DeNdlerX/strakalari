@@ -67,6 +67,15 @@ class _AutosaveFieldState extends State<AutosaveField> {
   @override
   void didUpdateWidget(AutosaveField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.draftOnly &&
+        oldWidget.draftKey == widget.draftKey &&
+        !widget.controller.drafts.containsKey(widget.draftKey) &&
+        text.text != widget.fallback) {
+      // The form used and cleared the draft (e.g. a day was added):
+      // empty the box too. Typing always keeps a draft.
+      _showValue(widget.fallback);
+      return;
+    }
     if (!focus.hasFocus &&
         !widget.password &&
         (oldWidget.fallback != widget.fallback ||

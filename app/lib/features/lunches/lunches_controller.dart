@@ -26,6 +26,7 @@ class LunchController {
 
   /// Allergen numbers the diner avoids (`strava_allergens`).
   Set<int> avoidedAllergens = {};
+  bool automationPaused = false;
   Map<String, String> webOrders = {};
   Map<String, String> orders = {};
   Set<String> pendingOrders = {};
@@ -72,6 +73,12 @@ class LunchController {
   void Function(bool open)? setLunchToolsHook;
   void Function(bool open)? setSidebarHook;
   void Function(String prefs)? setLunchPrefsHook;
+  void Function(String prefs)? saveLunchPrefsHook;
+  Future<bool> Function(bool enabled)? setAutoOrderHook;
+  bool Function(bool enabled)? setAiAutoEnabledHook;
+  bool Function(int days)? setAiIntervalHook;
+  bool Function(bool enabled)? setAutoCancelHook;
+  Future<bool> Function(bool enabled)? setAutoUnorderAllHook;
 
   LunchController(
     this.config, {
@@ -94,6 +101,74 @@ class LunchController {
       config.containsKey(key) ? config[key] : fallback;
 
   bool get stravaEnabled => stravaOn;
+
+  bool get autoOrderEnabled => '${get('strava_order_mode', 'confirm')}' == 'auto';
+
+  bool get aiAutoEnabled => get('gemini_auto_enabled', false) == true;
+
+  int get aiIntervalDays =>
+      core.clampGeminiInterval(get('gemini_interval_days', core.geminiIntervalDefault));
+
+  bool get autoCancelEnabled => get('strava_auto_cancel_lunches', true) != false;
+
+  bool get autoUnorderAllEnabled => get('strava_auto_unorder_all', false) == true;
+
+  Future<bool> setAutoOrder(bool enabled) async {
+    if (setAutoOrderHook != null) {
+      final ok = await setAutoOrderHook!(enabled);
+      if (ok) {
+        config['strava_order_mode'] = enabled ? 'auto' : 'confirm';
+        if (enabled) config['strava_auto_unorder_all'] = false;
+        _emit();
+      }
+      return ok;
+    }
+    config['strava_order_mode'] = enabled ? 'auto' : 'confirm';
+    if (enabled) config['strava_auto_unorder_all'] = false;
+    _emit();
+    return true;
+  }
+
+  bool setAiAutoEnabled(bool enabled) {
+    final hook = setAiAutoEnabledHook;
+    if (hook != null && !hook(enabled)) return false;
+    config['gemini_auto_enabled'] = enabled;
+    _emit();
+    return true;
+  }
+
+  bool setAiIntervalDays(int days) {
+    final clamped = core.clampGeminiInterval(days);
+    final hook = setAiIntervalHook;
+    if (hook != null && !hook(clamped)) return false;
+    config['gemini_interval_days'] = clamped;
+    _emit();
+    return true;
+  }
+
+  bool setAutoCancel(bool enabled) {
+    final hook = setAutoCancelHook;
+    if (hook != null && !hook(enabled)) return false;
+    config['strava_auto_cancel_lunches'] = enabled;
+    _emit();
+    return true;
+  }
+
+  Future<bool> setAutoUnorderAll(bool enabled) async {
+    if (setAutoUnorderAllHook != null) {
+      final ok = await setAutoUnorderAllHook!(enabled);
+      if (ok) {
+        config['strava_auto_unorder_all'] = enabled;
+        if (enabled) config['strava_order_mode'] = 'confirm';
+        _emit();
+      }
+      return ok;
+    }
+    config['strava_auto_unorder_all'] = enabled;
+    if (enabled) config['strava_order_mode'] = 'confirm';
+    _emit();
+    return true;
+  }
 
   // -- change bookkeeping -----------------------------------------------------
   static String realMeal(Object? mealId) {

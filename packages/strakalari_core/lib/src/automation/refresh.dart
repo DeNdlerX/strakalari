@@ -43,6 +43,7 @@ import '../lunches/lunch_auto.dart'
         planAutoCancels,
         planAutoOrders,
         stravaAutoCancelEnabled,
+        stravaAutoUnorderAllEnabled,
         updateCancelHandledDays,
         updateHandledDays;
 import '../storage/helpers.dart';
@@ -1043,10 +1044,15 @@ Future<void> _autoPhases(
   // emit `auto_excuse_outbox_unknown`, even in `auto` mode and even with `quickOutbox`.
   var wantsExcuse =
       effectiveScope != 'quick' && result.bakalariFetched && app.excuseMode == 'auto';
+  final wantsLunchUnorderAll =
+      result.stravaFetched && stravaAutoUnorderAllEnabled(cfg);
   var wantsLunchOrder =
-      result.stravaFetched && app.stravaOrderMode == 'auto';
+      result.stravaFetched &&
+      app.stravaOrderMode == 'auto' &&
+      !wantsLunchUnorderAll;
   var wantsLunchCancel =
-      result.stravaFetched && stravaAutoCancelEnabled(cfg);
+      result.stravaFetched &&
+      (stravaAutoCancelEnabled(cfg) || wantsLunchUnorderAll);
   if (paused && (wantsExcuse || wantsLunchOrder || wantsLunchCancel)) {
     result.automationPaused = true;
     emit('automation_paused_log');
@@ -1144,9 +1150,13 @@ Future<void> _autoLunch(
   };
   final orderedBefore = Map<String, String>.of(app.orderedDict);
   var placed = <String>{};
+  // Days this run cancelled automatically (canonical keys): the cancel was
+  // not the user's, so they must not count as handled.
+  var cancelledNow = <String>{};
   // True when the run ended before showing whether money was short.
   var balanceUnknown = false;
   try {
+    final autoUnorderAll = stravaAutoUnorderAllEnabled(cfg);
     final plannedDays = {
       for (final d in plannedLunchDaysHook(cfg)) canonicalDayKey(d),
       for (final d in cancelledLunchDays ?? const <String>[])
@@ -1159,12 +1169,14 @@ Future<void> _autoLunch(
     final freeDays = autoCancelFreeLunchDays(cfg, freeLunchDaysHook(cfg));
     final allCancelled = plannedDays.union(freeDays);
     final cancelTargets = cancelPlannedDays.union(freeDays);
-    // When both flags apply to the same day, 'planned' explains the explicit skip.
+    final food = Map<String, Map<String, String>>.of(app.foodDict);
+    // Precedence: explicit planned skip > school free day > global auto-unorder.
     final cancelReasons = <String, String>{
+      if (autoUnorderAll)
+        for (final d in food.keys) canonicalDayKey(d): 'auto_unorder',
       for (final d in freeDays) d: 'free_day',
       for (final d in cancelPlannedDays) d: 'planned',
     };
-    final food = Map<String, Map<String, String>>.of(app.foodDict);
     final deorders = autoCancel
         ? planAutoCancelsHook(
             food,
@@ -1177,17 +1189,33 @@ Future<void> _autoLunch(
     late Map<String, String> orders;
     var usedGemini = false;
     if (autoOrder) {
-      final (plannedOrders, geminiUsed) = await planAutoOrdersHook(
-        food,
-        cfg,
-        blacklist: List<String>.of(app.stravaBlacklist),
-        blacklistBroken: app.stravaBlacklistBroken,
-        cancelledDays: allCancelled,
-        ordered: orderedBefore,
-        handled: handled,
-        promptFallback: lunchPrompt,
-        emit: (key, [fmt = const <String, Object?>{}]) => emit(key, fmt),
-      );
+      final (plannedOrders, geminiUsed) =
+          identical(planAutoOrdersHook, planAutoOrders)
+              ? await planAutoOrders(
+                  food,
+                  cfg,
+                  blacklist: List<String>.of(app.stravaBlacklist),
+                  blacklistBroken: app.stravaBlacklistBroken,
+                  cancelledDays: allCancelled,
+                  ordered: orderedBefore,
+                  handled: handled,
+                  promptFallback: lunchPrompt,
+                  soups: Map<String, String>.of(app.soupDict),
+                  emit: (key, [fmt = const <String, Object?>{}]) =>
+                      emit(key, fmt),
+                )
+              : await planAutoOrdersHook(
+                  food,
+                  cfg,
+                  blacklist: List<String>.of(app.stravaBlacklist),
+                  blacklistBroken: app.stravaBlacklistBroken,
+                  cancelledDays: allCancelled,
+                  ordered: orderedBefore,
+                  handled: handled,
+                  promptFallback: lunchPrompt,
+                  emit: (key, [fmt = const <String, Object?>{}]) =>
+                      emit(key, fmt),
+                );
       usedGemini = geminiUsed;
       orders = Map<String, String>.of(plannedOrders);
       // planAutoOrdersHook keeps its legacy signature. Drop every
@@ -1216,7 +1244,8 @@ Future<void> _autoLunch(
     final appliedReasons = <String, String>{
       for (final e in orders.entries)
         if (e.value.contains('&-1&'))
-          e.key: cancelReasons[canonicalDayKey(e.key)] ?? 'planned',
+          e.key: cancelReasons[canonicalDayKey(e.key)] ??
+              (autoUnorderAll ? 'auto_unorder' : 'planned'),
     };
     if (app is Strakalari) {
       app.nextCancelReasons = appliedReasons;
@@ -1231,6 +1260,7 @@ Future<void> _autoLunch(
         for (final d in placed)
           if ((orders[d] ?? '').contains('&-1&')) d,
       };
+      cancelledNow = {for (final d in cancelledPlaced) canonicalDayKey(d)};
       fresh['strava_ordered'] = Map<String, String>.of(app.orderedDict);
       if (autoOrder) fresh[lowBalanceKey] = null; // orders go through again
       result.autoOrderedDays = Set<String>.of(orderedPlaced);
@@ -1259,6 +1289,7 @@ Future<void> _autoLunch(
         for (final d in placed)
           if ((orders[d] ?? '').contains('&-1&')) d,
       };
+      cancelledNow = {for (final d in cancelledPlaced) canonicalDayKey(d)};
       if (placed.isNotEmpty) {
         // Partial: what went through is web truth all the same.
         fresh['strava_ordered'] = Map<String, String>.of(app.orderedDict);
@@ -1313,10 +1344,19 @@ Future<void> _autoLunch(
         fresh[lowBalanceKey] = null;
       }
       try {
-        fresh[handledKey] = updateHandledDaysHook(
+        final kept = updateHandledDaysHook(
             handled,
             app.orderedDict.isNotEmpty ? app.orderedDict : orderedBefore,
-            placed);
+            {
+              for (final d in placed)
+                if (!cancelledNow.contains(canonicalDayKey(d))) d,
+            });
+        // An automatic cancel frees the day again: once its day off is
+        // gone, auto mode may order it.
+        fresh[handledKey] = [
+          for (final d in kept)
+            if (!cancelledNow.contains(canonicalDayKey(d))) d,
+        ];
       } on Object catch (e) {
         // The handled list is a hint; never fail a refresh on it.
         // ignore: avoid_print

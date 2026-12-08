@@ -17,7 +17,7 @@
         android:gravity="end"
         android:maxLines="1"
         android:text="3."
-        android:textColor="#6E768A"
+        android:textColor="@color/strakalari_widget_dim"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="10:00 - 10:45"
-        android:textColor="#6E768A"
+        android:textColor="@color/strakalari_widget_dim"
         android:textSize="11sp" />
 
     <FrameLayout

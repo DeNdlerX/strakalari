@@ -83,6 +83,30 @@ void main() {
       expect(picked, ['auto']);
     });
 
+    testWidgets('auto-unorder-all dialog shows unorder wording', (t) async {
+      final picked = <String>[];
+      await t.pumpWidget(_dialogApp(
+        modeKey: 'strava_auto_unorder_all',
+        onConfirm: () => picked.add('auto'),
+        onCancel: () => picked.add('cancel'),
+      ));
+
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+
+      expect(
+          find.text(Strings.get('auto_confirm_title_unorder_all')), findsOneWidget);
+      expect(find.text(Strings.get('auto_confirm_unorder_all')), findsOneWidget);
+      expect(
+          find.text(Strings.get('auto_confirm_unorder_all_risk')), findsOneWidget);
+      expect(find.text(Strings.get('auto_confirm_unsigned')), findsNothing);
+
+      await t.tap(find.text(Strings.get('auto_confirm_ok')));
+      await t.pumpAndSettle();
+
+      expect(picked, ['auto']);
+    });
+
     testWidgets('test_auto_confirm_dialog_warns_unsigned_excuses', (t) async {
       // 1. excuse_mode, unsigned = true -> warning present
       await t.pumpWidget(_dialogApp(

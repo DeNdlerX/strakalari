@@ -34,5 +34,6 @@ public class BootReceiver extends BroadcastReceiver {
         AlarmReceiver.scheduleNext(context);
         BriefReceiver.scheduleNext(context);
         TimetableWidgetProvider.refreshAll(context);
+        LunchesWidgetProvider.refreshAll(context);
     }
 }

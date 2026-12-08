@@ -3,4 +3,7 @@
     <string name="strakalari_widget_name">Strakaláři · Timetable</string>
     <string name="strakalari_widget_desc">Your timetable, free periods included</string>
     <string name="strakalari_widget_no_data">No data yet — open Strakaláři</string>
+    <string name="strakalari_lunches_widget_name">Strakaláři · Lunches</string>
+    <string name="strakalari_lunches_widget_header">Ordered lunches</string>
+    <string name="strakalari_lunches_widget_desc">Your upcoming ordered school lunches</string>
 </resources>

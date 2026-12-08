@@ -696,6 +696,17 @@ extension ActivityLogic on AppState {
     return true;
   }
 
+  /// Setup wizard, Strava step saved: loads the menu before setup finishes,
+  /// with automation paused like the early Bakaláři run (the later steps
+  /// still change what it may do). Runs after an early run still in flight.
+  bool startEarlyStravaRefresh() {
+    if (earlyRefreshInFlight) {
+      pendingEarlyStrava = true;
+      return true;
+    }
+    return startRefresh('strava', true);
+  }
+
   /// Called when the user finishes the setup wizard.
   /// If an early paused Bakaláři refresh is still running, queues one normal
   /// `'all'` refresh to start once the early run releases the session lock and
@@ -788,8 +799,13 @@ extension ActivityLogic on AppState {
         // queued full Finish refresh never collides with the early run's lock.
         earlyRefreshInFlight = false;
         if (pendingFullRefresh) {
+          // The full run fetches Strava too.
           pendingFullRefresh = false;
+          pendingEarlyStrava = false;
           startRefresh('all');
+        } else if (pendingEarlyStrava) {
+          pendingEarlyStrava = false;
+          startRefresh('strava', true);
         }
       }
       _maybeApplyPendingLaunchRoute();
@@ -1351,7 +1367,7 @@ extension ActivityLogic on AppState {
     try {
       if (service == 'ai') {
         var key = '${overrides['gemini_api_key'] ?? ''}'.trim();
-        var model = '${overrides['gemini_model'] ?? get('gemini_model', 'gemini-3.8-flash') ?? ''}'
+        var model = '${overrides['gemini_model'] ?? get('gemini_model', defaultGeminiModel) ?? ''}'
             .trim();
         if (key.isEmpty && !_truthy(overrides['gemini_api_key'])) {
           var raw = '${get('gemini_api_key', '') ?? ''}';
@@ -1360,7 +1376,7 @@ extension ActivityLogic on AppState {
           }
           key = raw.trim();
         }
-        if (model.isEmpty) model = 'gemini-3.8-flash';
+        if (model.isEmpty) model = defaultGeminiModel;
         String language;
         try {
           language = getLanguage();
@@ -1460,6 +1476,7 @@ extension ActivityLogic on AppState {
       final reason = switch (reasonCode) {
         'free_day' => Strings.get('lunch_cancel_reason_free_day'),
         'planned' => Strings.get('lunch_cancel_reason_planned'),
+        'auto_unorder' => Strings.get('lunch_cancel_reason_auto_unorder'),
         _ => '',
       };
       if (reason.isNotEmpty) {

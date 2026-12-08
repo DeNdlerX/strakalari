@@ -244,10 +244,15 @@ void main() {
               (w) => tip(w, ['03 – ${Strings.get('allergen_3')}'])),
           findsOneWidget);
 
-      expect(find.byType(FilterChip), findsNWidgets(14));
+      // Allergens start collapsed showing only active avoided chips; tapping
+      // the header expands all 14 choices.
+      expect(find.byType(FilterChip), findsNWidgets(1));
       expect(
           t.widget<FilterChip>(find.byKey(const Key('allergen:7'))).selected,
           isTrue);
+      await t.tap(find.byKey(const Key('allergen:toggle')));
+      await t.pump();
+      expect(find.byType(FilterChip), findsNWidgets(14));
       await t.tap(find.byKey(const Key('allergen:3')));
       await t.tap(find.byKey(const Key('allergen:7')));
       expect(saved, [
@@ -255,6 +260,68 @@ void main() {
         {3},
       ]);
       expect(c.avoidedAllergens, {3});
+    });
+
+    testWidgets('auto ordering card exposes toggles and progressive AI controls',
+        (t) async {
+      t.view.physicalSize = const Size(1400, 2400);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+
+      final c = _controller();
+      c.config['gemini_api_key'] = 'AIza-key';
+      c.config['strava_order_mode'] = 'confirm';
+      c.config['gemini_auto_enabled'] = false;
+      c.config['gemini_interval_days'] = 2;
+
+      var openedAi = false;
+      await t.pumpWidget(_app(StatefulBuilder(
+        builder: (context, setState) {
+          c.addListener(() => setState(() {}));
+          return LunchesView(
+            controller: c,
+            onOpenAiSettings: () => openedAi = true,
+          );
+        },
+      )));
+
+      // Auto mode off: primary auto-order and auto-unorder toggles are shown.
+      expect(find.byKey(const Key('lunch:auto_order')), findsOneWidget);
+      expect(find.byKey(const Key('lunch:auto_unorder_all')), findsOneWidget);
+      expect(find.byKey(const Key('lunch:ai_auto')), findsNothing);
+      expect(find.byKey(const Key('lunch:auto_cancel')), findsNothing);
+
+      // Enabling auto-unorder-all shows the unorder badge and stays mutually
+      // exclusive with auto-order.
+      await t.tap(find.byKey(const Key('lunch:auto_unorder_all')));
+      await t.pumpAndSettle();
+      expect(c.autoUnorderAllEnabled, isTrue);
+      expect(c.autoOrderEnabled, isFalse);
+      expect(find.text(Strings.get('lunch_auto_status_unorder')), findsOneWidget);
+
+      // Turning auto-order on clears auto-unorder-all and reveals AI/cancel switches.
+      await t.tap(find.byKey(const Key('lunch:auto_order')));
+      await t.pumpAndSettle();
+      expect(c.autoOrderEnabled, isTrue);
+      expect(c.autoUnorderAllEnabled, isFalse);
+      expect(find.byKey(const Key('lunch:ai_auto')), findsOneWidget);
+      expect(find.byKey(const Key('lunch:auto_cancel')), findsOneWidget);
+      expect(find.byKey(const Key('lunch:interval:7')), findsNothing);
+
+      // Turning AI auto-pick on reveals compact interval chips.
+      await t.tap(find.byKey(const Key('lunch:ai_auto')));
+      await t.pump();
+      expect(c.aiAutoEnabled, isTrue);
+      expect(find.byKey(const Key('lunch:interval:7')), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('lunch:interval:7')));
+      await t.pump();
+      expect(c.aiIntervalDays, 7);
+
+      // Settings gear jumps directly to AI settings.
+      await t.tap(find.byKey(const Key('lunch:open_ai_settings')));
+      await t.pump();
+      expect(openedAi, isTrue);
     });
 
     test(

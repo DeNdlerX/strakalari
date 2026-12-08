@@ -606,6 +606,117 @@ void main() {
       expect(() => syncAndroid({}, config: on), returnsNormally);
     });
   });
+
+  group('lunchesWidget', () {
+    tearDown(() {
+      lunchesWidgetPhoneBridge = null;
+      resetWakeupSyncState();
+    });
+
+    test('buildsUpcomingOrderedLunchesOnlyWithSoupAndCleanedNames', () {
+      final now = DateTime(2026, 10, 12, 8, 0);
+      final food = <String, Object?>{
+        '11.10.2026': {'p&1&0': 'Minulý oběd (1)'},
+        '12.10.2026': {
+          'a&1&0': 'oběd 1 - Kuřecí řízek,kaše (01, 07)',
+          'a&-1&0': 'Neobjednáno',
+        },
+        '13.10.2026': {
+          'b&1&0': 'Rajská polévka; Svíčková na smetaně (1,3,7)',
+          'b&-1&0': 'Neobjednáno',
+        },
+        '14.10.2026': {
+          'c&1&0': 'Špagety (1)',
+          'c&-1&0': 'Neobjednáno',
+        },
+      };
+      final webOrders = <String, Object?>{
+        '11.10.2026': 'p&1&0', // past
+        '12.10.2026': 'a&1&0', // ordered today
+        '13.10.2026': 'b&1&0', // ordered tomorrow (inline soup)
+        '14.10.2026': 'c&-1&0', // cancelled -> excluded
+      };
+      final soups = <String, Object?>{
+        '12.10.2026': 'zeleninový vývar (09)',
+      };
+      final tt = <String, Object?>{
+        '12.10.2026': [
+          {'time': '1 (8:00 - 8:45)', 'subject': 'Matematika'},
+          {'time': '5 (11:50 - 12:35)', 'subject': 'Chemie'},
+          {'time': '6 (12:45 - 13:30)', 'subject': 'Fyzika'},
+        ],
+      };
+
+      final payload = buildLunchesWidgetPayload(
+        food,
+        webOrders,
+        soups: soups,
+        timetable: tt,
+        now: now,
+        lang: 'cs',
+      );
+      expect(payload['title'], 'Objednané obědy');
+      expect(payload['limit'], lunchesWidgetLimit);
+      final items = payload['items'] as List;
+      expect(items, hasLength(2));
+
+      final first = items[0] as Map;
+      expect(first['iso'], '2026-10-12');
+      expect(first['day'], 'Po 12. 10.');
+      expect(first['meal'], 'Oběd 1 - Kuřecí řízek, kaše');
+      expect(first['soup'], 'Zeleninový vývar');
+      expect(first['over'], 13 * 60 + 30);
+
+      final second = items[1] as Map;
+      expect(second['iso'], '2026-10-13');
+      expect(second['day'], 'Út 13. 10.');
+      expect(second['soup'], 'Rajská polévka');
+      expect(second['meal'], 'Svíčková na smetaně');
+      expect(second['over'], 15 * 60);
+    });
+
+    test('disabledStravaReturnsEmptyWithDisabledMessage', () {
+      final payload = buildLunchesWidgetPayload(
+        {
+          '12.10.2026': {'a&1&0': 'Řízek'},
+        },
+        {'12.10.2026': 'a&1&0'},
+        config: {'use_strava': false},
+        now: DateTime(2026, 10, 12, 8, 0),
+        lang: 'en',
+      );
+      expect(payload['title'], 'Ordered lunches');
+      expect(payload['empty'], 'Strava.cz is turned off');
+      expect(payload['items'], isEmpty);
+    });
+
+    test('syncLunchesWidgetDedupsAndResendsOnNewDay', () {
+      final sent = <String>[];
+      lunchesWidgetPhoneBridge = _LunchesBridge(sent);
+      final food = <String, Object?>{
+        '14.10.2026': {'a&1&0': 'Guláš'},
+      };
+      final orders = <String, Object?>{'14.10.2026': 'a&1&0'};
+
+      syncLunchesWidget(food, orders, now: DateTime(2026, 10, 14, 9, 0));
+      syncLunchesWidget(food, orders, now: DateTime(2026, 10, 14, 11, 0));
+      expect(sent, hasLength(1));
+
+      syncLunchesWidget(food, orders, now: DateTime(2026, 10, 15, 0, 5));
+      expect(sent, hasLength(2));
+    });
+  });
+}
+
+class _LunchesBridge implements LunchesWidgetPhoneBridge {
+  final List<String> sent;
+  _LunchesBridge(this.sent);
+
+  @override
+  bool updateLunchesWidget(String widgetJson) {
+    sent.add(widgetJson);
+    return true;
+  }
 }
 
 class _FakeBridge implements WakeupPhoneBridge {

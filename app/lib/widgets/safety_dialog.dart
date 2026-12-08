@@ -7,6 +7,7 @@ import 'app_widgets.dart' show dialogWidth;
 const Map<String, String> modeKeys = {
   'excuse_mode': 'excuse',
   'strava_order_mode': 'lunch',
+  'strava_auto_unorder_all': 'unorder_all',
 };
 
 /// Dialog widget for confirming the switch to automatic sending/ordering mode.
@@ -27,8 +28,23 @@ class AutoConfirmDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final excuse = (modeKeys[modeKey] ?? 'excuse') == 'excuse';
+    final kind = modeKeys[modeKey] ?? 'excuse';
+    final excuse = kind == 'excuse';
+    final unorderAll = kind == 'unorder_all';
     final tok = tokensOf(context);
+    final titleKey = excuse
+        ? 'auto_confirm_title_excuse'
+        : (unorderAll
+            ? 'auto_confirm_title_unorder_all'
+            : 'auto_confirm_title_lunch');
+    final bodyKey = excuse
+        ? 'auto_confirm_excuse'
+        : (unorderAll ? 'auto_confirm_unorder_all' : 'auto_confirm_lunch');
+    final riskKey = excuse
+        ? 'auto_confirm_excuse_risk'
+        : (unorderAll
+            ? 'auto_confirm_unorder_all_risk'
+            : 'auto_confirm_lunch_risk');
 
     Widget point(IconData icon, String text, {Color? color, bool bold = false}) {
       return Row(
@@ -48,9 +64,7 @@ class AutoConfirmDialog extends StatelessWidget {
     }
 
     return AlertDialog(
-      title: Text(Strings.get(excuse
-          ? 'auto_confirm_title_excuse'
-          : 'auto_confirm_title_lunch')),
+      title: Text(Strings.get(titleKey)),
       content: SizedBox(
         width: dialogWidth(context, 440),
         child: SingleChildScrollView(
@@ -59,15 +73,11 @@ class AutoConfirmDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              Text(
-                  Strings.get(
-                      excuse ? 'auto_confirm_excuse' : 'auto_confirm_lunch'),
+              Text(Strings.get(bodyKey),
                   style: TextStyle(color: tok.text, fontSize: tok.fsBody)),
               point(
                   Icons.warning_amber_rounded,
-                  Strings.get(excuse
-                      ? 'auto_confirm_excuse_risk'
-                      : 'auto_confirm_lunch_risk'),
+                  Strings.get(riskKey),
                   color: tok.orange,
                   bold: true),
               point(Icons.pause_circle_outline,

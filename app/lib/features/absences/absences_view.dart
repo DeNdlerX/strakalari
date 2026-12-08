@@ -4,6 +4,7 @@ import '../../l10n/strings.dart';
 import '../../tutorial/tutorial_ui.dart';
 import '../../widgets/app_widgets.dart' as w;
 import '../common/app_tokens.dart';
+import '../common/format.dart' show keepPartsTogether;
 import '../planner/plan_reserve.dart' show hoursText;
 import '../planner/planner_view.dart'
     show BudgetRowData, TermPlanData, YearPlanData, plannerBudgetBar;
@@ -422,7 +423,7 @@ class AbsencesView extends StatelessWidget {
             style: TextStyle(color: t.faint, fontSize: t.fsSmall),
           ),
           Text(
-            [
+            keepPartsTogether([
               doubles
                   ? Strings.format('budget_line_double', {
                       'free': hoursText(budget.free / 2),
@@ -440,7 +441,7 @@ class AbsencesView extends StatelessWidget {
                   doubles ? 'lessons_left_double' : 'lessons_left',
                   {'n': (doubles ? future / 2 : future).round()},
                 ),
-            ].join(' · '),
+            ].join(' · ')),
             style: TextStyle(color: t.muted, fontSize: t.fsSmall),
           ),
         ],

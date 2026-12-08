@@ -67,6 +67,15 @@ double dialogWidth(BuildContext context, double preferred) {
   return (fit < 240 ? 240 : fit).truncateToDouble();
 }
 
+/// Width of a side panel next to a screen's main column: at most
+/// [preferred], shrinking on narrow desktop windows (720–1000 px) so the
+/// main column keeps room instead of being squeezed to ~190 px.
+double sidePanelWidth(BuildContext context, double preferred) {
+  final w = MediaQuery.sizeOf(context).width;
+  if (w <= 0) return preferred;
+  return (w * 0.36).clamp(240.0, preferred).truncateToDouble();
+}
+
 // -- text --------------------------------------------------------------------
 
 /// Section eyebrow heading.
@@ -675,7 +684,7 @@ class AppToggle extends StatelessWidget {
         Flexible(
             child: Text(label,
                 style: TextStyle(color: tok.text, fontSize: tok.fsBody))),
-        Switch(value: value, onChanged: onChanged, activeThumbColor: tok.accent),
+        Switch(value: value, onChanged: onChanged),
       ],
     );
   }

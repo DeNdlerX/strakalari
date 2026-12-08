@@ -175,7 +175,11 @@ List<double> normalizeBands(Object? bands) {
   if (!bandsValid(bands)) return List<double>.of(defaultBands);
   return [
     for (final b in (bands as List))
-      b is num ? b.toDouble() : double.parse('$b'.trim()),
+      b is bool
+          ? (b ? 1.0 : 0.0)
+          : b is num
+              ? b.toDouble()
+              : double.parse('$b'.trim()),
   ];
 }
 

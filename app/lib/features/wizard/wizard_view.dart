@@ -821,155 +821,17 @@ if (c.testing == service) {
 
   List<Widget> _schoolContent({bool includeHeading = true}) {
     final c = controller;
-    final t = tokens;
-    final selectedGroup = c.selectedSchoolGroup();
     final pickedPreset = c.calPreset();
-
-    Widget schoolCard(core.SchoolGroup group) {
-      final isSelected = selectedGroup == group.name;
-      final multi = group.presets.length > 1;
-      final hasPreset =
-          pickedPreset.isNotEmpty && group.presets.any((p) => p.id == pickedPreset);
-      return SizedBox(
-        width: narrow ? null : 280,
-        child: Material(
-          color: t.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(t.radiusMd),
-            side: BorderSide(
-                color: isSelected ? t.accent : t.border,
-                width: isSelected ? 2 : 1),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: ValueKey('school:${group.name}'),
-            onTap: () => c.selectSchoolGroup(group.name),
-            child: Padding(
-              padding: EdgeInsets.all(t.pad),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(group.name,
-                            style: TextStyle(
-                                color: t.text, fontWeight: FontWeight.bold)),
-                      ),
-                      Icon(
-                        isSelected
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: isSelected ? t.accent : t.faint,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                  if (isSelected && multi) ...[
-                    const SizedBox(height: 8),
-                    RadioGroup<String>(
-                      groupValue: hasPreset ? pickedPreset : null,
-                      onChanged: (v) {
-                        if (v != null) c.selectSchoolPreset(v);
-                      },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final opt in group.presets)
-                            RadioListTile<String>(
-                              key: ValueKey('preset:${opt.id}'),
-                              value: opt.id,
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              activeColor: t.accent,
-                              title: Text(opt.category,
-                                  style: TextStyle(
-                                      color: t.text, fontSize: t.fsSmall)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  if (isSelected && hasPreset) ...[
-                    const SizedBox(height: 6),
-                    Text(Strings.get('wiz_school_preset_p'),
-                        style: TextStyle(color: t.muted, fontSize: t.fsSmall)),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget customCard() {
-      final isSelected = selectedGroup == core.customId;
-      return SizedBox(
-        width: narrow ? null : 280,
-        child: Material(
-          color: t.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(t.radiusMd),
-            side: BorderSide(
-                color: isSelected ? t.accent : t.border,
-                width: isSelected ? 2 : 1),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: const ValueKey('school:custom'),
-            onTap: () => c.selectSchoolGroup(core.customId),
-            child: Padding(
-              padding: EdgeInsets.all(t.pad),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(Strings.get('wiz_cal_custom'),
-                            style: TextStyle(
-                                color: t.text, fontWeight: FontWeight.bold)),
-                      ),
-                      Icon(
-                        isSelected
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: isSelected ? t.accent : t.faint,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(Strings.get('wiz_cal_custom_p'),
-                      style: TextStyle(color: t.muted, fontSize: t.fsSmall)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final cards = [
-      for (final g in c.schoolOptions) schoolCard(g),
-      customCard(),
-    ];
     return [
       if (includeHeading) _h(Strings.get('wiz_cal_h'), 19),
       _p(Strings.get('wiz_cal_p')),
       const SizedBox(height: 16),
-      narrow
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < cards.length; i++) ...[
-                  cards[i],
-                  if (i != cards.length - 1) const SizedBox(height: 12),
-                ],
-              ],
-            )
-          : Wrap(spacing: 8, runSpacing: 8, children: cards),
+      _SchoolPicker(
+        key: const ValueKey('wiz:school_picker'),
+        controller: c,
+        tokens: tokens,
+        narrow: narrow,
+      ),
       if (pickedPreset.isEmpty) ...[
         const SizedBox(height: 8),
         _hint(Strings.get('wiz_cal_pick')),
@@ -1119,6 +981,403 @@ class _DraftFieldState extends State<_DraftField> {
         ),
         onChanged: widget.onChanged,
       ),
+    );
+  }
+}
+
+/// Searchable school picker for the wizard's School step.
+///
+/// Scales from a handful of schools up to hundreds by filtering and ranking
+/// via [core.searchSchoolGroups] and switching to a bounded, lazily built
+/// [ListView.separated] once more than [_virtualizeThreshold] schools match.
+/// "Another school" (`custom`) stays outside the preset list as a dedicated
+/// separate option, highlighted when a search yields no matches.
+class _SchoolPicker extends StatefulWidget {
+  final WizardController controller;
+  final AppTokens tokens;
+  final bool narrow;
+
+  const _SchoolPicker({
+    super.key,
+    required this.controller,
+    required this.tokens,
+    required this.narrow,
+  });
+
+  @override
+  State<_SchoolPicker> createState() => _SchoolPickerState();
+}
+
+class _SchoolPickerState extends State<_SchoolPicker> {
+  static const int _virtualizeThreshold = 5;
+
+  late final TextEditingController _searchCtrl;
+  late final FocusNode _searchFocus;
+  late final ScrollController _listScrollCtrl;
+  late final Map<String, Map<String, Object?>> _presetLookup;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchCtrl = TextEditingController();
+    _searchFocus = FocusNode();
+    _listScrollCtrl = ScrollController();
+    _presetLookup = core.allPresets();
+  }
+
+  @override
+  void dispose() {
+    _listScrollCtrl.dispose();
+    _searchFocus.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _searchCtrl.clear();
+    if (_query.isNotEmpty) {
+      setState(() => _query = '');
+    }
+    if (_listScrollCtrl.hasClients) {
+      _listScrollCtrl.jumpTo(0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final t = widget.tokens;
+    final selectedGroup = c.selectedSchoolGroup();
+    final pickedPreset = c.calPreset();
+    final hasSchools = c.schoolOptions.isNotEmpty;
+    final queryTrimmed = _query.trim();
+
+    var filtered = hasSchools
+        ? core.searchSchoolGroups(
+            c.schoolOptions,
+            _query,
+            presetLookup: _presetLookup,
+          )
+        : const <core.SchoolGroup>[];
+
+    // When returning to a long unfiltered list, surface the already-selected
+    // school at the top so the user immediately sees their choice.
+    if (queryTrimmed.isEmpty &&
+        filtered.length > _virtualizeThreshold &&
+        selectedGroup.isNotEmpty &&
+        selectedGroup != core.customId) {
+      final idx = filtered.indexWhere((g) => g.name == selectedGroup);
+      if (idx > 0) {
+        filtered = [
+          filtered[idx],
+          ...filtered.sublist(0, idx),
+          ...filtered.sublist(idx + 1),
+        ];
+      }
+    }
+
+    final noResults = hasSchools && queryTrimmed.isNotEmpty && filtered.isEmpty;
+
+    Widget schoolTile(core.SchoolGroup group) {
+      final isSelected = selectedGroup == group.name;
+      final multi = group.presets.length > 1;
+      final hasPreset = pickedPreset.isNotEmpty &&
+          group.presets.any((p) => p.id == pickedPreset);
+      return Material(
+        color: isSelected ? tintColor(t.accent, 0.08) : t.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(t.radiusMd),
+          side: BorderSide(
+            color: isSelected ? t.accent : t.border,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('school:${group.name}'),
+          onTap: () => c.selectSchoolGroup(group.name),
+          child: Padding(
+            padding: EdgeInsets.all(t.pad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        group.name,
+                        style: TextStyle(
+                          color: t.text,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      isSelected
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      color: isSelected ? t.accent : t.faint,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                if (isSelected && multi) ...[
+                  const SizedBox(height: 8),
+                  RadioGroup<String>(
+                    groupValue: hasPreset ? pickedPreset : null,
+                    onChanged: (v) {
+                      if (v != null) c.selectSchoolPreset(v);
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final opt in group.presets)
+                          RadioListTile<String>(
+                            key: ValueKey('preset:${opt.id}'),
+                            value: opt.id,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: t.accent,
+                            title: Text(
+                              opt.category,
+                              style: TextStyle(
+                                color: t.text,
+                                fontSize: t.fsSmall,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (isSelected && hasPreset) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    Strings.get('wiz_school_preset_p'),
+                    style: TextStyle(color: t.muted, fontSize: t.fsSmall),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget customTile({required bool highlighted}) {
+      final isSelected = selectedGroup == core.customId;
+      return Material(
+        color: isSelected
+            ? tintColor(t.accent, 0.08)
+            : (highlighted ? tintColor(t.accent, 0.04) : t.card),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(t.radiusMd),
+          side: BorderSide(
+            color: isSelected
+                ? t.accent
+                : (highlighted ? tintColor(t.accent, 0.5) : t.border),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const ValueKey('school:custom'),
+          onTap: () => c.selectSchoolGroup(core.customId),
+          child: Padding(
+            padding: EdgeInsets.all(t.pad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.tune_outlined,
+                      size: 18,
+                      color: isSelected || highlighted ? t.accent : t.muted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        Strings.get('wiz_cal_custom'),
+                        style: TextStyle(
+                          color: t.text,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      isSelected
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      color: isSelected ? t.accent : t.faint,
+                      size: 20,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  Strings.get('wiz_cal_custom_p'),
+                  style: TextStyle(color: t.muted, fontSize: t.fsSmall),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasSchools) ...[
+          TextField(
+            key: const Key('wiz:school_search'),
+            controller: _searchCtrl,
+            focusNode: _searchFocus,
+            textInputAction: TextInputAction.search,
+            onChanged: (v) {
+              if (v != _query) {
+                setState(() => _query = v);
+                if (_listScrollCtrl.hasClients) {
+                  _listScrollCtrl.jumpTo(0);
+                }
+              }
+            },
+            onSubmitted: (_) {
+              if (filtered.length == 1) {
+                c.selectSchoolGroup(filtered.single.name);
+                _searchFocus.unfocus();
+              }
+            },
+            decoration: InputDecoration(
+              hintText: Strings.get('wiz_school_search_hint'),
+              prefixIcon: Icon(Icons.search, color: t.muted, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      key: const Key('wiz:school_search_clear'),
+                      tooltip: Strings.get('wiz_school_search_clear'),
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: _clearSearch,
+                    )
+                  : null,
+              isDense: true,
+              filled: true,
+              fillColor: t.surface,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (filtered.isNotEmpty &&
+              (queryTrimmed.isNotEmpty ||
+                  c.schoolOptions.length > _virtualizeThreshold)) ...[
+            Text(
+              queryTrimmed.isNotEmpty
+                  ? Strings.format('wiz_school_results_count', {
+                      'shown': filtered.length,
+                      'total': c.schoolOptions.length,
+                    })
+                  : Strings.format('wiz_school_all_count', {
+                      'n': c.schoolOptions.length,
+                    }),
+              key: const Key('wiz:school_count'),
+              style: TextStyle(color: t.muted, fontSize: t.fsTiny),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (noResults)
+            Container(
+              key: const Key('wiz:school_no_results'),
+              padding: EdgeInsets.all(t.pad),
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius: BorderRadius.circular(t.radiusMd),
+                border: Border.all(color: t.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(Icons.search_off_outlined, color: t.faint, size: 28),
+                  const SizedBox(height: 8),
+                  Text(
+                    Strings.format(
+                        'wiz_school_no_results', {'query': queryTrimmed}),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: t.text,
+                      fontSize: t.fsBody,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    Strings.get('wiz_school_no_results_hint'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: t.muted, fontSize: t.fsSmall),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    key: const Key('wiz:school_clear_empty'),
+                    onPressed: _clearSearch,
+                    child: Text(Strings.get('wiz_school_search_clear')),
+                  ),
+                ],
+              ),
+            )
+          else if (filtered.length <= _virtualizeThreshold)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < filtered.length; i++) ...[
+                  schoolTile(filtered[i]),
+                  if (i != filtered.length - 1) const SizedBox(height: 8),
+                ],
+              ],
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius: BorderRadius.circular(t.radiusMd),
+                border: Border.all(color: t.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                height: widget.narrow ? 280 : 300,
+                child: Scrollbar(
+                  controller: _listScrollCtrl,
+                  child: ListView.separated(
+                    key: const Key('wiz:school_list'),
+                    controller: _listScrollCtrl,
+                    padding: const EdgeInsets.all(8),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) => schoolTile(filtered[i]),
+                  ),
+                ),
+              ),
+            ),
+          if (!noResults) ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: Divider(color: t.border, height: 1)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    Strings.get('wiz_school_other_section'),
+                    style: TextStyle(color: t.muted, fontSize: t.fsTiny),
+                  ),
+                ),
+                Expanded(child: Divider(color: t.border, height: 1)),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ] else
+            const SizedBox(height: 12),
+        ],
+        customTile(highlighted: noResults),
+      ],
     );
   }
 }

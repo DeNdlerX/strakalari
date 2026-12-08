@@ -9,6 +9,7 @@ import 'package:clock/clock.dart';
 
 import '../automation/cancel.dart';
 import '../models.dart';
+import '../planning/forecast.dart' show semesterBounds;
 import '../planning/schedule.dart' show
     LessonDiff,
     applySubstitutionFeed,
@@ -115,8 +116,9 @@ mixin DataMixin on BakalariClientBase, TimetableMixin {
 
   /// Fetches the absence overview (Absence → Continuous).
   ///
-  /// Computes the school-year date range locally (`1 September -> today`,
-  /// F6 §4.2) and calls `GetAbsenceBySubjects` directly without loading the
+  /// Computes the running semester's date range locally (`1 September` or
+  /// `1 February -> today`, F6 §4.2; absence limits count per semester)
+  /// and calls `GetAbsenceBySubjects` directly without loading the
   /// 58 KB HTML page, falling back loudly to `/Absence/Continuous` once if
   /// the direct call fails, returns invalid rows, or returns zero subjects
   /// while [cachedHasSubjects] is true.
@@ -131,9 +133,11 @@ mixin DataMixin on BakalariClientBase, TimetableMixin {
       final session = bakalariSession();
       final now = clock.now();
       final today = DateTime(now.year, now.month, now.day);
-      final startYear = today.month >= 9 ? today.year : today.year - 1;
       String two(int n) => n.toString().padLeft(2, '0');
-      final dateFrom = '$startYear-09-01';
+      // The semester the forecast and planner model, not the whole year:
+      // from February on, the first semester's absence no longer counts.
+      final (start, _) = semesterBounds(today);
+      final dateFrom = '${start.year}-${two(start.month)}-${two(start.day)}';
       final dateTo = '${today.year}-${two(today.month)}-${two(today.day)}';
 
       Object? rows;

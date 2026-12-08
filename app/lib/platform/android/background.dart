@@ -257,6 +257,7 @@ void installAndroidBridges(AndroidChannel channel, {String Function()? languageO
   notifierBackend = AndroidNotifications(channel, languageOf);
   final bridge = _ChannelWakeupBridge(channel);
   wakeupPhoneBridge = bridge;
+  lunchesWidgetPhoneBridge = bridge;
   morningBriefPhoneBridge = bridge;
 }
 
@@ -268,7 +269,10 @@ void installAndroidBridges(AndroidChannel channel, {String Function()? languageO
 /// falls back from). Each headless run is a fresh isolate, so core's
 /// change-dedup in `syncAndroid` starts empty and every run pushes once.
 class _ChannelWakeupBridge
-    implements WakeupPhoneBridge, MorningBriefPhoneBridge {
+    implements
+        WakeupPhoneBridge,
+        LunchesWidgetPhoneBridge,
+        MorningBriefPhoneBridge {
   final AndroidChannel channel;
 
   const _ChannelWakeupBridge(this.channel);
@@ -276,6 +280,12 @@ class _ChannelWakeupBridge
   @override
   bool updateTimetableWidget(String widgetJson) {
     channel.updateTimetableWidget(widgetJson);
+    return true;
+  }
+
+  @override
+  bool updateLunchesWidget(String widgetJson) {
+    channel.updateLunchesWidget(widgetJson);
     return true;
   }
 

@@ -76,7 +76,7 @@ void main() {
       ]);
       final (ok, message) = await testApiKey(
         'AIza-secret',
-        model: 'gemini-3.8-flash',
+        model: defaultGeminiModel,
         transport: fake.call,
       );
       expect(ok, isTrue);
@@ -320,6 +320,35 @@ void main() {
           await localAdvisor.recommend(food, 'no pork', language: 'en');
       expect(localResult.usedAi, isFalse);
       expect(localResult.orders['16.09.2026'], 'a&1&0');
+    });
+
+    test('recommend includes allergen, blacklist and soup context when supplied',
+        () async {
+      final structured = jsonEncode({
+        'picks': [
+          {'day': '16.09.2026', 'meal_id': 'a&1&0', 'reason': 'Safe chicken'},
+        ],
+      });
+      final fake = FakeGeminiTransport([jsonReply(structured)]);
+      await recommendLunches(
+        food,
+        'light meals',
+        'KEY',
+        language: 'en',
+        avoidedAllergens: {1, 7},
+        blacklist: ['houby', 'játra'],
+        soups: {'16.09.2026': 'Frankfurtská(01 )'},
+        transport: fake.call,
+      );
+      final sentBody =
+          jsonDecode(utf8.decode(fake.calls.single.body!)) as Map<String, Object?>;
+      final prompt = ((((sentBody['contents'] as List).first as Map)['parts']
+              as List)
+          .first as Map)['text'] as String;
+      expect(prompt, contains('1 (Cereals with gluten)'));
+      expect(prompt, contains('7 (Milk)'));
+      expect(prompt, contains('houby, játra'));
+      expect(prompt, contains('Soup: Frankfurtská(01 )'));
     });
   });
 

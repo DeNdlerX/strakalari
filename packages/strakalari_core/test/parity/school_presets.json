@@ -185,7 +185,7 @@
         "version": 1,
         "sem1_close": "25.01.2027",
         "sem2_close": "26.04.2027",
-        "lunch_cutoff_time": "12:00",
+        "lunch_cutoff_time": "13:00",
         "marks_percent_bands": [
           87.0,
           72.0,
@@ -312,7 +312,7 @@
       "args": [
         "gekom_2026_2027"
       ],
-      "expected": "12:00"
+      "expected": "13:00"
     },
     {
       "fn": "presetMarksBands",
@@ -427,7 +427,7 @@
           "school_preset_id": "gekom_2026_2027"
         }
       ],
-      "expected": "12:00"
+      "expected": "13:00"
     },
     {
       "fn": "resolveLunchCutoff",

@@ -275,6 +275,14 @@ StatusInputs buildStatusInputsFrom(
   );
 }
 
+Map<String, String> _soupsFromCache(Map<String, Object?> cacheData) {
+  final raw = cacheData['strava_soups'];
+  if (raw is! Map) return {};
+  return {
+    for (final e in raw.entries) canonicalDayKey(e.key): '${e.value}',
+  };
+}
+
 /// Hands widget data and wake-up alarms for [cfg] + [cacheData] to Android (§8).
 void syncAndroidFrom(ConfigManager cfg, Map<String, Object?> cacheData) {
   try {
@@ -283,11 +291,30 @@ void syncAndroidFrom(ConfigManager cfg, Map<String, Object?> cacheData) {
       for (final e in _timetableFromCache(cacheData, demo).entries)
         e.key: e.value,
     };
+    final cfgCopy = Map<String, Object?>.of(cfg.data);
+    final baseline = _stableBaselineFromCache(cacheData);
     syncAndroid(
       tt,
-      config: Map<String, Object?>.of(cfg.data),
-      stableBaseline: _stableBaselineFromCache(cacheData),
+      config: cfgCopy,
+      stableBaseline: baseline,
       stableComplete: _stableCompleteFromCache(cacheData),
+    );
+    final menu = <String, Object?>{
+      for (final e in _foodFromCache(cacheData, false).entries) e.key: e.value,
+    };
+    final web = <String, Object?>{
+      for (final e in _webOrdersFromCache(cacheData).entries) e.key: e.value,
+    };
+    final soups = <String, Object?>{
+      for (final e in _soupsFromCache(cacheData).entries) e.key: e.value,
+    };
+    syncLunchesWidget(
+      menu,
+      web,
+      soups: soups,
+      timetable: tt,
+      config: cfgCopy,
+      stableBaseline: baseline,
     );
   } catch (_) {
     // Never break a save or a reload.
@@ -674,8 +701,10 @@ class AppState {
     wizardShown = false;
     wizardVerified.clear();
     wizardEarlyRefreshedFp = null;
+    wizardEarlyStravaFp = null;
     earlyRefreshInFlight = false;
     pendingFullRefresh = false;
+    pendingEarlyStrava = false;
     marksPredictions = {};
     marksSelected = null;
     marksEditing = null;
@@ -730,6 +759,7 @@ class AppState {
       }
     }
     webOrders = Map<String, String>.of(orders);
+    lunchPrefs = '${config.get('gemini_prompt', '') ?? ''}';
     plannedSkips = loadPlannedSkips(config.data);
     cancelledLunches =
         cancelledLunchDaysFor(config.data, data, webOrdersMap: webOrders);
@@ -1101,14 +1131,21 @@ class AppState {
   final Map<String, String> drafts = {};
   int wizardStep = 0;
   (String, int)? tutorial;
-  bool tutorialAnchored = false;
+
+  /// The control showing the active step (see `tutorialAnchored`): the
+  /// first to claim it keeps it across rebuilds while [live] says it is
+  /// still on screen.
+  ({Object owner, String tour, int index, bool Function() live})?
+      tutorialAnchorOwner;
   bool wizardDismissed = false;
   bool wizardShown = false;
   bool notificationPermissionAsked = false;
   final Map<String, String> wizardVerified = {};
   String? wizardEarlyRefreshedFp;
+  String? wizardEarlyStravaFp;
   bool earlyRefreshInFlight = false;
   bool pendingFullRefresh = false;
+  bool pendingEarlyStrava = false;
 
   // -- marks UI memory (predictions are what-ifs, never saved) --------------
   Map<String, Map<String, Object?>> marksPredictions = {};
@@ -1347,6 +1384,9 @@ class AppState {
     if (checkFree) {
       final added = freeLunchDays(config.data).difference(freeBefore);
       if (added.isNotEmpty) clearCancelHandledDays(added);
+    }
+    if (updates.containsKey('gemini_prompt')) {
+      lunchPrefs = '${updates['gemini_prompt'] ?? ''}';
     }
     if (updates.containsKey('bakalari_url') ||
         updates.containsKey('bakalari_username') ||
@@ -1954,6 +1994,8 @@ class AppState {
 
   void dismissWizard() {
     wizardDismissed = true;
+    // Back navigation treats a shown wizard as the whole app (Back leaves).
+    wizardShown = false;
     tutorialOffer(firstTourId);
     _saveWizardStep(-1);
     _emit();
@@ -1968,10 +2010,12 @@ class AppState {
   void wizardFinished() {
     final wasAdding = addingAccount;
     wizardDismissed = true;
+    wizardShown = false;
     wizardStep = 0;
     drafts.removeWhere((k, _) => k.startsWith('wiz:'));
     wizardVerified.clear();
     wizardEarlyRefreshedFp = null;
+    wizardEarlyStravaFp = null;
     if (wasAdding && accountsEnabled && rootDir != null && activeAccountId != null) {
       final n = registry!.accounts.length;
       final fallback = Strings.format('account_numbered_label', {'n': n});

@@ -454,9 +454,27 @@ String? tryFileLock(String lockPath, {double staleAfterS = 120}) {
       if (File(lockPath).existsSync()) {
         final age = clock.now().difference(
             File(lockPath).lastModifiedSync());
-        if (age.inMicroseconds < (staleAfterS * 1e6).round()) return null;
+        final staleAfter =
+            Duration(microseconds: (staleAfterS * 1e6).round());
+        if (age < staleAfter) return null;
+        // Claim the stale lock by moving it away: a rename succeeds for
+        // one process only, while delete-then-create let two processes
+        // that both saw it stale each take the lock.
+        final claimed = '$lockPath.stale-$pid';
         try {
-          File(lockPath).deleteSync();
+          File(lockPath).renameSync(claimed);
+        } on FileSystemException {
+          return null;
+        }
+        try {
+          final movedAge =
+              clock.now().difference(File(claimed).lastModifiedSync());
+          if (movedAge < staleAfter) {
+            // Another process took the lock meanwhile: give it back.
+            File(claimed).renameSync(lockPath);
+            return null;
+          }
+          File(claimed).deleteSync();
         } on FileSystemException {
           return null;
         }
@@ -583,6 +601,10 @@ class InterProcessLock {
 
   /// Whether this object currently holds the lock.
   bool get held => _handle != null || _fd != null;
+
+  /// Whether any lock object of this process holds [path].
+  static bool heldByThisProcess(String path) =>
+      _heldPaths.contains(_key(path));
 }
 
 /// `flock(2)` operation flags (identical on Linux, macOS, iOS and Android).
@@ -632,19 +654,53 @@ final class _Libc {
 _Libc? _libcCache;
 bool _libcFailed = false;
 
+ffi.DynamicLibrary _openLibc() {
+  try {
+    return ffi.DynamicLibrary.open(posixLibcLibraryName());
+  } catch (_) {
+    return ffi.DynamicLibrary.process();
+  }
+}
+
+/// `mode_t` is 16-bit on Darwin and 32-bit elsewhere; it travels in a
+/// register on every supported ABI, so a 32-bit argument fits both.
+typedef _ChmodC = ffi.Int32 Function(ffi.Pointer<ffi.Int8> path, ffi.Uint32 mode);
+int Function(ffi.Pointer<ffi.Int8> path, int mode)? _chmodCache;
+bool _chmodFailed = false;
+
+/// Best-effort `chmod(path, 0600)`: owner-only, as Python's
+/// `tempfile.mkstemp` creates its files. Through libc, so no `chmod`
+/// process per write. No-op on Windows (ACLs) or without a usable libc.
+void restrictToOwner(String path) {
+  if (Platform.isWindows || _chmodFailed) return;
+  final libc = _loadLibc();
+  if (libc == null) return;
+  try {
+    final chmod = _chmodCache ??= _openLibc().lookupFunction<_ChmodC,
+        int Function(ffi.Pointer<ffi.Int8>, int)>('chmod');
+    final bytes = utf8.encode(path);
+    final native = libc.malloc(bytes.length + 1);
+    try {
+      for (var i = 0; i < bytes.length; i++) {
+        native[i] = bytes[i];
+      }
+      native[bytes.length] = 0;
+      chmod(native.cast<ffi.Int8>(), 384); // 0600
+    } finally {
+      libc.free(native.cast<ffi.Void>());
+    }
+  } catch (_) {
+    _chmodFailed = true;
+  }
+}
+
 /// Opens libc and binds the calls [_flockExclusive] needs, or null when
 /// no usable libc exists (then [_tryOnce] keeps the old `lockSync`).
 _Libc? _loadLibc() {
   if (_libcCache != null) return _libcCache;
   if (_libcFailed) return null;
   try {
-    final name = posixLibcLibraryName();
-    ffi.DynamicLibrary lib;
-    try {
-      lib = ffi.DynamicLibrary.open(name);
-    } catch (_) {
-      lib = ffi.DynamicLibrary.process();
-    }
+    final lib = _openLibc();
     final flock = lib.lookupFunction<_FlockC, int Function(int, int)>('flock');
     final open = lib.lookupFunction<_OpenC,
         int Function(ffi.Pointer<ffi.Int8>, int, int)>('open');
@@ -1013,6 +1069,8 @@ String mkstemp(String directory, {String suffix = ''}) {
     final candidate = p.join(directory, '$name$suffix');
     try {
       File(candidate).createSync(exclusive: true);
+      // Owner-only before anything is written; the rename keeps the mode.
+      restrictToOwner(candidate);
       return candidate;
     } on FileSystemException {
       if (File(candidate).existsSync()) continue; // taken: next name
@@ -1025,7 +1083,17 @@ String mkstemp(String directory, {String suffix = ''}) {
 /// `os.replace`: renames over an existing target (also on Windows) and never
 /// deletes the target first; a failure propagates.
 void _replaceFile(String tmpPath, String path) {
-  File(tmpPath).renameSync(path);
+  // Windows refuses the replace while another process (a reader, an
+  // antivirus scan) has the target open: retry briefly.
+  for (var attempt = 0;; attempt++) {
+    try {
+      File(tmpPath).renameSync(path);
+      return;
+    } on FileSystemException {
+      if (!Platform.isWindows || attempt >= 9) rethrow;
+      sleep(const Duration(milliseconds: 50));
+    }
+  }
 }
 
 Fernet _fernetForDir(String? dataDir) {
@@ -1082,8 +1150,11 @@ String decrypt(String? passwordHash,
       !_sameDir(dataDir, fallbackKeyDir)) {
     try {
       ascii.encode(passwordHash);
+      // Never create a key in the fallback folder just to try it.
+      final fallbackKey = existingKey(fallbackKeyDir);
+      if (fallbackKey == null) throw const InvalidTokenException();
       return utf8.decode(
-          Fernet.fromKeyBytes(getKey(fallbackKeyDir)).decryptToken(passwordHash));
+          Fernet.fromKeyBytes(fallbackKey).decryptToken(passwordHash));
     } on InvalidTokenException {
       // Fall through to legacy XOR.
     } on FormatException {
@@ -1134,8 +1205,11 @@ String? decryptStrict(String? passwordHash,
       !_sameDir(dataDir, fallbackKeyDir)) {
     try {
       ascii.encode(passwordHash);
+      // Never create a key in the fallback folder just to try it.
+      final fallbackKey = existingKey(fallbackKeyDir);
+      if (fallbackKey == null) throw const InvalidTokenException();
       return utf8.decode(
-          Fernet.fromKeyBytes(getKey(fallbackKeyDir)).decryptToken(passwordHash));
+          Fernet.fromKeyBytes(fallbackKey).decryptToken(passwordHash));
     } catch (_) {
       // Try legacy cipher below.
     }

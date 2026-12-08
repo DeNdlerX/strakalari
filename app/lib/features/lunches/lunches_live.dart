@@ -5,12 +5,16 @@
 // blacklist and AI state from `AppState`, and delegates user actions
 // (`orderLunch`, `cancelLunchOrder`, `submitOrders`, `startAiRecommend`,
 // `applyFoodFilter`, blacklist edits) back to it.
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:strakalari_core/strakalari_core.dart' as core;
 
 import '../../controllers/app_state.dart';
 import '../../l10n/strings.dart';
+import '../../widgets/safety_dialog.dart';
+import '../common/widget_tip.dart';
 import 'lunches_controller.dart';
 import 'lunches_view.dart';
 
@@ -33,6 +37,7 @@ LunchController lunchControllerFor(AppState s) {
   };
   c.soups = s.soups();
   c.avoidedAllergens = core.avoidedAllergens(s.config.data);
+  c.automationPaused = s.automationPaused();
   c.webOrders = Map<String, String>.of(s.webOrders);
   c.orders = Map<String, String>.of(s.orders);
   c.pendingOrders = Set<String>.of(s.pendingOrders);
@@ -76,6 +81,11 @@ LunchController lunchControllerFor(AppState s) {
   c.setLunchToolsHook = s.setLunchTools;
   c.setSidebarHook = s.setLunchesSidebar;
   c.setLunchPrefsHook = (v) => s.lunchPrefs = v;
+  c.saveLunchPrefsHook = (v) => s.setLunchPrefs(v);
+  c.setAiAutoEnabledHook = (v) => s.save({'gemini_auto_enabled': v});
+  c.setAiIntervalHook =
+      (days) => s.save({'gemini_interval_days': core.clampGeminiInterval(days)});
+  c.setAutoCancelHook = (v) => s.save({'strava_auto_cancel_lunches': v});
   return c;
 }
 
@@ -89,12 +99,65 @@ class LiveLunchesView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(appStateProvider);
     s.tutorialOffer('lunches');
+    final controller = lunchControllerFor(s);
+    controller.setAutoOrderHook = (enabled) async {
+      if (!enabled) {
+        return s.save({'strava_order_mode': 'confirm'});
+      }
+      if (!context.mounted) return false;
+      final completer = Completer<bool>();
+      await confirmAutoMode(
+        context,
+        'strava_order_mode',
+        onConfirm: () => completer.complete(true),
+        onCancel: () => completer.complete(false),
+      );
+      final confirmed = await completer.future;
+      if (!confirmed) return false;
+      final updates = <String, Object?>{'strava_order_mode': 'auto'};
+      if (s.get('strava_auto_unorder_all', false) == true) {
+        updates['strava_auto_unorder_all'] = false;
+      }
+      return s.save(updates);
+    };
+    controller.setAutoUnorderAllHook = (enabled) async {
+      if (!enabled) {
+        return s.save({'strava_auto_unorder_all': false});
+      }
+      if (!context.mounted) return false;
+      final completer = Completer<bool>();
+      await confirmAutoMode(
+        context,
+        'strava_auto_unorder_all',
+        onConfirm: () => completer.complete(true),
+        onCancel: () => completer.complete(false),
+      );
+      final confirmed = await completer.future;
+      if (!confirmed) return false;
+      final updates = <String, Object?>{'strava_auto_unorder_all': true};
+      if ('${s.get('strava_order_mode', 'confirm')}' == 'auto') {
+        updates['strava_order_mode'] = 'confirm';
+      }
+      return s.save(updates);
+    };
     return LunchesView(
-      controller: lunchControllerFor(s),
+      controller: controller,
       narrow: narrow,
       updatedLabel: s.updatedLabelFor('strava'),
+      tip: s.widgetTipVisible('lunches')
+          ? WidgetTip(
+              kind: 'lunches',
+              tok: s.appTokens,
+              onDismiss: () => s.hideWidgetTip('lunches'),
+            )
+          : null,
       onOpenSettings: () => s.go('settings'),
+      onOpenAiSettings: () {
+        s.setSettingsSection('ai');
+        s.go('settings');
+      },
       onRecommend: () async {
+        s.setLunchPrefs(s.lunchPrefs);
         if (!s.startAiRecommend()) {
           s.lastSnackMessage = Strings.get('ai_already_running');
         }

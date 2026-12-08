@@ -499,7 +499,11 @@ extension _SettingsSchoolSections on SettingsView {
                   draftOnly: true),
               FilledButton(
                 key: const Key('cal:add_single'),
-                onPressed: () => c.addSingleDay(),
+                onPressed: () {
+                  c.addSingleDay();
+                  appSnack(context,
+                      Strings.format(c.calendarNotice, {'n': c.calendarAdded}));
+                },
                 child: Text(Strings.get('cal_add_single')),
               ),
               const Divider(),
@@ -523,7 +527,11 @@ extension _SettingsSchoolSections on SettingsView {
                   draftOnly: true),
               FilledButton(
                 key: const Key('cal:add_range'),
-                onPressed: () => c.addDayRange(),
+                onPressed: () {
+                  c.addDayRange();
+                  appSnack(context,
+                      Strings.format(c.calendarNotice, {'n': c.calendarAdded}));
+                },
                 child: Text(Strings.get('cal_add_range')),
               ),
             ],
@@ -547,11 +555,7 @@ extension _SettingsSchoolSections on SettingsView {
                   trailing: IconButton(
                     tooltip: Strings.get('delete'),
                     icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      for (final d in group.$3) {
-                        c.deleteFreeDay(d);
-                      }
-                    },
+                    onPressed: () => c.deleteFreeDays(group.$3),
                   ),
                 ),
             ],

@@ -403,5 +403,129 @@ void main() {
         if (tmp.existsSync()) tmp.deleteSync(recursive: true);
       }
     });
+
+    test('searchSchoolGroups filters diacritics, multi-word, initials, metadata and ranks matches',
+        () {
+      const sampleGroups = <SchoolGroup>[
+        (
+          name: 'GEKOM',
+          presets: [
+            (id: 'gekom_2026_2027', title: 'GEKOM 2026/2027', category: '2026/2027'),
+          ],
+        ),
+        (
+          name: 'Gymnázium Jana Nerudy',
+          presets: [
+            (id: 'gjn_1', title: 'Gymnázium Jana Nerudy 2026/2027', category: 'Nižší'),
+            (id: 'gjn_4', title: 'Gymnázium Jana Nerudy Maturita', category: 'Maturitní'),
+          ],
+        ),
+        (
+          name: 'Střední průmyslová škola elektrotechnická',
+          presets: [
+            (id: 'spse_1', title: 'SPŠE Ječná 2026/2027', category: '2026/2027'),
+          ],
+        ),
+        (
+          name: 'Obchodní akademie Vinohradská',
+          presets: [
+            (id: 'oa_vin', title: 'OA Vinohradská', category: '2026/2027'),
+          ],
+        ),
+        (
+          name: 'Soukromé gymnázium Brno',
+          presets: [
+            (id: 'sg_brno', title: 'Soukromé gymnázium Brno', category: '2026/2027'),
+          ],
+        ),
+      ];
+
+      final lookup = <String, Map<String, Object?>>{
+        'gekom_2026_2027': {
+          'bakalari_url': 'https://bakaweb.gekom.cz',
+          'strava_canteen_id': '1950',
+          'city': 'Praha',
+        },
+        'gjn_1': {
+          'bakalari_url': 'https://bakalari.gjn.cz',
+          'city': 'Praha 1',
+          'aliases': ['Nerudovka', 'Malá Strana'],
+        },
+        'spse_1': {
+          'city': 'Praha 2',
+          'aliases': 'Ječná',
+        },
+      };
+
+      // Blank query preserves full list order.
+      expect(
+        searchSchoolGroups(sampleGroups, '   ', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        sampleGroups.map((g) => g.name).toList(),
+      );
+
+      // Diacritics-insensitive prefix match ranks ahead of word-prefix match.
+      expect(
+        searchSchoolGroups(sampleGroups, 'gymnazium', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Gymnázium Jana Nerudy', 'Soukromé gymnázium Brno'],
+      );
+
+      // Order-independent multi-token search across name and city.
+      expect(
+        searchSchoolGroups(sampleGroups, 'praha nerudy', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Gymnázium Jana Nerudy'],
+      );
+
+      // Initialism / acronym match against school name words.
+      expect(
+        searchSchoolGroups(sampleGroups, 'spse', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Střední průmyslová škola elektrotechnická'],
+      );
+      expect(
+        searchSchoolGroups(sampleGroups, 'gjn', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Gymnázium Jana Nerudy'],
+      );
+
+      // Metadata search: alias (diacritics-free), Bakaláři URL, and canteen ID.
+      expect(
+        searchSchoolGroups(sampleGroups, 'jecna', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Střední průmyslová škola elektrotechnická'],
+      );
+      expect(
+        searchSchoolGroups(sampleGroups, 'nerudovka', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['Gymnázium Jana Nerudy'],
+      );
+      expect(
+        searchSchoolGroups(sampleGroups, 'bakaweb.gekom.cz', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['GEKOM'],
+      );
+      expect(
+        searchSchoolGroups(sampleGroups, '1950', presetLookup: lookup)
+            .map((g) => g.name)
+            .toList(),
+        ['GEKOM'],
+      );
+
+      // Non-matching query returns empty list.
+      expect(
+        searchSchoolGroups(sampleGroups, 'neexistujici skola', presetLookup: lookup),
+        isEmpty,
+      );
+    });
   });
 }

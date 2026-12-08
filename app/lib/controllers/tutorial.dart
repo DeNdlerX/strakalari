@@ -58,6 +58,16 @@ extension TutorialLogic on AppState {
     }
   }
 
+  /// The home-screen widget tip on the [kind] screen (`timetable` /
+  /// `lunches`): Android only, until its cross is pressed. Remembered like
+  /// a finished tour, so "replay tutorials" brings it back.
+  bool widgetTipVisible(String kind) =>
+      core.mobilePlatform() == 'android' &&
+      !tutorialsDone().contains('widget_tip_$kind');
+
+  void hideWidgetTip(String kind) =>
+      rememberTutorialDone('widget_tip_$kind', false);
+
   bool setTutorialsEnabled(bool enabled) {
     if (!enabled) tutorial = null;
     return save({'tutorials_enabled': enabled});
@@ -88,13 +98,23 @@ extension TutorialLogic on AppState {
     return (tour, index, tour.steps[index]);
   }
 
+  /// True while a control on screen shows the active step.
+  bool get tutorialAnchored {
+    final owner = tutorialAnchorOwner;
+    final active = tutorial;
+    return owner != null &&
+        active != null &&
+        owner.tour == active.$1 &&
+        owner.index == active.$2 &&
+        owner.live();
+  }
+
   /// Called by the Shell before building a screen.
   ///
   /// Suspends a tour that belongs to another screen (it restarts when its
   /// moment comes again) and offers the first-run tour.
   /// Port of `tutorial.begin()`.
   void tutorialBegin(String route) {
-    tutorialAnchored = false;
     final current = tutorialCurrent();
     if (current != null && current.$1.route != null && current.$1.route != route) {
       tutorialSuspend();

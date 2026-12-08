@@ -79,6 +79,23 @@ double? _number(Object? value, [double? defaultValue]) {
 
 DateTime? _moment(Object? value) => DateTime.tryParse('$value');
 
+/// The day of one menu table: the first non-empty `datum` (the soup row
+/// comes first and may have none).
+String _tableDatum(List<Map<String, Object?>> meals) {
+  for (final meal in meals) {
+    final day = '${meal['datum'] ?? ''}'.trim();
+    if (day.isNotEmpty) return day;
+  }
+  return '';
+}
+
+/// `d.m.yyyy` as the `xsd:date` the order sheet needs (`yyyy-mm-dd`).
+String _isoDate(String czDay) => czDay
+    .split('.')
+    .reversed
+    .map((part) => part.trim().padLeft(2, '0'))
+    .join('-');
+
 /// Ordering on top of [StravaClientBase]'s session.
 ///
 /// Mixin of [StravaClientBase]; uses its session state. The staged-state
@@ -259,7 +276,8 @@ mixin OrderingMixin on StravaClientBase {
       // at or above the lower of the credit limit and the balance.
       final balance = _balanceAfterChanges();
       final konto = _number(user['konto']);
-      final limit = _number(user['limit']);
+      // No credit limit on the account means no overdraft.
+      final limit = _number(user['limit'], 0.0);
       final price = _number(meal['cena'], 0.0);
       final refund = others.fold<double>(
           0.0,
@@ -272,7 +290,7 @@ mixin OrderingMixin on StravaClientBase {
           : (limit < konto ? limit : konto);
       if (balance == null ||
           floor == null ||
-          balance + refund - (price ?? 0.0) < floor) {
+          balance + refund - (price ?? 0.0) < floor - 0.005) {
         insufficientBalance = true;
         final currency = '${user['mena'] ?? ''}';
         log('Warning: not enough money on the Strava account for $dayFoodIdentifier '
@@ -318,7 +336,7 @@ mixin OrderingMixin on StravaClientBase {
       if (match == null || !menu.containsKey(match.group(1))) continue;
       final meals = menu[match.group(1)]!;
       wanted.add((
-        '${meals[0]['datum']}',
+        _tableDatum(meals),
         match.group(2) == '-1' ? null : match.group(2)
       ));
     }
@@ -329,7 +347,8 @@ mixin OrderingMixin on StravaClientBase {
   List<(String, String?)> _holds(List<(String, String?)> wanted) {
     final byDay = <String, List<Map<String, Object?>>>{};
     for (final meals in menu.values) {
-      if (meals.isNotEmpty) byDay['${meals[0]['datum']}'] = meals;
+      final day = _tableDatum(meals);
+      if (day.isNotEmpty) byDay[day] = meals;
     }
     final lost = <(String, String?)>[];
     for (final (day, ident) in wanted) {
@@ -374,10 +393,8 @@ mixin OrderingMixin on StravaClientBase {
     final sheet = orderSheet([
       for (final c in changes)
         {
-          'date': '${menu[c['table'] as String]![c['index'] as int]['datum']}'
-              .split('.')
-              .reversed
-              .join('-'),
+          'date': _isoDate(
+              '${menu[c['table'] as String]![c['index'] as int]['datum']}'),
           'druh': menu[c['table'] as String]![c['index'] as int]['druh']!,
           'pocet': c['pocet']!,
         }
@@ -399,6 +416,10 @@ mixin OrderingMixin on StravaClientBase {
     if (reply == false) {
       log("Warning: Strava did not save the orders (it answered 'false').");
       return false;
+    }
+    if (reply is Map && reply['konto'] != null) {
+      // The save answers with the new balance; later checks need it.
+      user['konto'] = reply['konto'];
     }
     pending.clear();
     try {

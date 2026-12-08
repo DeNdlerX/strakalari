@@ -21,7 +21,7 @@
             android:background="@drawable/widget_nav_btn_bg"
             android:gravity="center"
             android:text="‹"
-            android:textColor="#C8D0E0"
+            android:textColor="@color/strakalari_widget_nav_text"
             android:textSize="17sp"
             android:textStyle="bold" />
 
@@ -40,7 +40,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Strakaláři"
-                android:textColor="#F0F4FC"
+                android:textColor="@color/strakalari_widget_text"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text=""
-                android:textColor="#8C95A8"
+                android:textColor="@color/strakalari_widget_muted"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -62,7 +62,7 @@
             android:background="@drawable/widget_nav_btn_bg"
             android:gravity="center"
             android:text="›"
-            android:textColor="#C8D0E0"
+            android:textColor="@color/strakalari_widget_nav_text"
             android:textSize="17sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -83,7 +83,7 @@
         android:layout_weight="1"
         android:gravity="center"
         android:padding="12dp"
-        android:textColor="#8C95A8"
+        android:textColor="@color/strakalari_widget_muted"
         android:textSize="12sp"
         android:visibility="gone" />
 </LinearLayout>

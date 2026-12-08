@@ -55,6 +55,10 @@ class WizardController extends ChangeNotifier {
   /// Called once Bakaláři credentials are verified and saved (O6 early refresh).
   final void Function(String fingerprint)? onBakalariSaved;
 
+  /// Called once Strava credentials are verified and saved, so the menu
+  /// loads before setup finishes too.
+  final void Function(String fingerprint)? onStravaSaved;
+
   /// Called when cancelling an add-account wizard (`adding: true`, F4 §10.3).
   final Future<bool> Function()? onCancelAdd;
 
@@ -79,6 +83,7 @@ class WizardController extends ChangeNotifier {
     this.onFinished,
     this.onVerified,
     this.onBakalariSaved,
+    this.onStravaSaved,
     this.onCancelAdd,
     this.checkDuplicateBakalari,
     this.checkDuplicateStrava,
@@ -570,9 +575,7 @@ class WizardController extends ChangeNotifier {
     final fp = fingerprintFor(service);
     if (verified[service] == fp) {
       if (!_saveFor(service)) return Strings.get('save_failed');
-      if (service == 'bakalari') {
-        onBakalariSaved?.call(fp);
-      }
+      _savedHook(service)?.call(fp);
       goTo(stepAfter(atStep));
       return null;
     }
@@ -582,6 +585,12 @@ class WizardController extends ChangeNotifier {
     onTestRequest(service, overridesFor(service));
     return '';
   }
+
+  void Function(String)? _savedHook(String service) => switch (service) {
+        'bakalari' => onBakalariSaved,
+        'strava' => onStravaSaved,
+        _ => null,
+      };
 
   bool _saveFor(String service) {
     switch (service) {
@@ -613,9 +622,7 @@ class WizardController extends ChangeNotifier {
     if (!_saveFor(service)) return Strings.get('save_failed');
     verified[service] = fp;
     onVerified?.call(service, fp);
-    if (service == 'bakalari') {
-      onBakalariSaved?.call(fp);
-    }
+    _savedHook(service)?.call(fp);
     // Auto-advance only when still on the same step with unchanged fields.
     if (fingerprintFor(service) == fp) {
       // The caller re-reads the current step; the view passes it in.

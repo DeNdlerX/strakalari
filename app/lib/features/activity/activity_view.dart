@@ -184,6 +184,8 @@ List<String> auditRowSubs(
       subs.add(Strings.get('audit_reason_free_day'));
     } else if (detail['reason'] == 'planned') {
       subs.add(Strings.get('audit_reason_planned'));
+    } else if (detail['reason'] == 'auto_unorder') {
+      subs.add(Strings.get('audit_reason_auto_unorder'));
     }
   } else {
     final summaries = [

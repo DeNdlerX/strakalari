@@ -569,4 +569,20 @@ void main() {
       );
     });
   });
+
+  group('autoUnorderAllConfig', () {
+    test('defaultIsFalseAndRejectsNonBoolean', () {
+      expect(canonicalDefaults['strava_auto_unorder_all'], isFalse);
+      expect(validateConfig(validationBase()), isEmpty);
+      for (final ok in [true, false]) {
+        final d = validationBase()..['strava_auto_unorder_all'] = ok;
+        expect(validateConfig(d), isEmpty);
+      }
+      final bad = validationBase()..['strava_auto_unorder_all'] = 'yes';
+      expect(
+        validateConfig(bad).any((p) => p.contains('strava_auto_unorder_all')),
+        isTrue,
+      );
+    });
+  });
 }

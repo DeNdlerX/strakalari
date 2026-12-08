@@ -284,6 +284,48 @@ void main() {
         expect(c.get('strava_auto_cancel_lunches'), isFalse);
       });
 
+      testWidgets(
+          'auto unorder all switch requires confirmation and disables auto-order',
+          (t) async {
+        final asked = <String>[];
+        var answer = 'cancel';
+        final c = SettingsController(
+          {'strava_order_mode': 'auto', 'strava_auto_unorder_all': false},
+          confirmAutoMode: (key) {
+            asked.add(key);
+            return answer;
+          },
+        );
+        await _openSection(t, c, 'rules');
+        final swFinder = find.byKey(const Key('rule:auto_unorder_all'));
+        await t.ensureVisible(swFinder);
+        expect(t.widget<SwitchListTile>(swFinder).value, isFalse);
+
+        // Cancel leaves it off and keeps strava_order_mode intact.
+        await t.tap(swFinder);
+        await t.pumpAndSettle();
+        expect(asked, ['strava_auto_unorder_all']);
+        expect(c.get('strava_auto_unorder_all'), isFalse);
+        expect(c.get('strava_order_mode'), 'auto');
+
+        // Confirm turns it on and switches strava_order_mode back to confirm.
+        answer = 'confirm';
+        await t.tap(swFinder);
+        await t.pumpAndSettle();
+        expect(c.get('strava_auto_unorder_all'), isTrue);
+        expect(c.get('strava_order_mode'), 'confirm');
+
+        // Rebuild view with updated config so the switch reflects `true`.
+        await t.pumpWidget(_app(c, narrow: true));
+        expect(t.widget<SwitchListTile>(swFinder).value, isTrue);
+
+        // Turning it off saves without asking again.
+        await t.tap(swFinder);
+        await t.pumpAndSettle();
+        expect(asked, ['strava_auto_unorder_all', 'strava_auto_unorder_all']);
+        expect(c.get('strava_auto_unorder_all'), isFalse);
+      });
+
       testWidgets('interval is clamped', (t) async {
         final c = _controller();
         await _openSection(t, c, 'rules');

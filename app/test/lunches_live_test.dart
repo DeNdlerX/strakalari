@@ -272,6 +272,59 @@ void main() {
     final c = lunchControllerFor(s);
     expect(c.freeDayLabels.containsKey('06.10.2099'), isTrue);
   });
+
+  testWidgets('live lunches auto-order switch asks confirmation and saves',
+      (tester) async {
+    tester.view.physicalSize = const Size(1400, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final s = AppState(
+      configData: {
+        'use_strava': true,
+        'strava_order_mode': 'confirm',
+        'gemini_api_key': 'AIza-key',
+      },
+      data: {
+        'absence': {'M': 1.0},
+        'strava_meals': {
+          '08.12.2027': {'T1&1&0': 'Guláš', 'T1&-1&0': 'x'},
+        },
+      },
+    )..demoMode = false;
+
+    final notifier = _FixedAppState(s);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [appStateProvider.overrideWith(() => notifier)],
+      child: const MaterialApp(
+        home: Scaffold(body: LiveLunchesView(narrow: false)),
+      ),
+    ));
+    await tester.pump();
+
+    // Tapping auto-order ON opens the safety confirmation dialog.
+    await tester.tap(find.byKey(const Key('lunch:auto_order')));
+    await tester.pumpAndSettle();
+    expect(find.text(Strings.get('auto_confirm_title_lunch')), findsOneWidget);
+
+    // Cancelling keeps confirm mode.
+    await tester.tap(find.text(Strings.get('cancel')));
+    await tester.pumpAndSettle();
+    expect(s.get('strava_order_mode'), 'confirm');
+
+    // Confirming switches to auto mode.
+    await tester.tap(find.byKey(const Key('lunch:auto_order')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Strings.get('auto_confirm_ok')));
+    await tester.pumpAndSettle();
+    expect(s.get('strava_order_mode'), 'auto');
+
+    // Opening AI settings navigates directly to Settings → AI.
+    await tester.tap(find.byKey(const Key('lunch:open_ai_settings')));
+    await tester.pump();
+    expect(s.pendingRoute, 'settings');
+    expect(s.settingsSection, 'ai');
+  });
 }
 
 class _FixedAppState extends AppStateController {

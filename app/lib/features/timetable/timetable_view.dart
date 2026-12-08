@@ -28,6 +28,9 @@ class TimetableView extends StatelessWidget {
   /// The "updated" line under the title (`state.updated_label`).
   final String updatedLabel;
 
+  /// Shown under the title when there is a timetable (the widget tip).
+  final Widget? tip;
+
   const TimetableView({
     super.key,
     required this.controller,
@@ -35,12 +38,16 @@ class TimetableView extends StatelessWidget {
     this.narrow = false,
     this.now,
     this.updatedLabel = '',
+    this.tip,
   });
 
   static const double gutterW = 72;
   static const double phoneGutterW = 52;
-  static const double rowH = 68;
-  static const double headerH = 38;
+  /// OS text size (Android font size, Windows "Make text bigger"): the
+  /// row and header heights grow with it, or the cells' text overflows.
+  static double _textScale = 1.0;
+  static double get rowH => 68 * _textScale;
+  static double get headerH => 38 * _textScale;
   static const double gap = 4;
 
   @override
@@ -52,6 +59,8 @@ class TimetableView extends StatelessWidget {
   }
 
   Widget _body(BuildContext context, DateTime now) {
+    _textScale =
+        (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 3.0);
     final c = controller;
     final t = tokens;
 final header = _headerRow();
@@ -108,6 +117,7 @@ final header = _headerRow();
         padding: EdgeInsets.zero,
         children: [
           header,
+          if (tip case final tip?) ...[SizedBox(height: t.gap), tip],
           SizedBox(height: t.gap),
           nav,
           SizedBox(height: t.gap),
@@ -140,6 +150,7 @@ final header = _headerRow();
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
+          if (tip case final tip?) ...[SizedBox(height: t.gap), tip],
           SizedBox(height: t.gap),
           nav,
           SizedBox(height: t.gap),
@@ -244,6 +255,7 @@ final prev = IconButton(
         next,
         const SizedBox(width: 8),
         thisWeekBtn,
+        const SizedBox(width: 8),
         stableBtn,
         const Spacer(),
         toggle,
@@ -373,7 +385,7 @@ Widget swatch(Widget box, String label) => Row(
                 : 1240.0,
             periods.length);
         final headerCells = <Widget>[
-          const SizedBox(width: gutterW, height: headerH),
+          SizedBox(width: gutterW, height: headerH),
         ];
         for (final p in periods) {
           headerCells.add(Expanded(
@@ -437,7 +449,7 @@ Widget swatch(Widget box, String label) => Row(
       double cellW) {
     final c = controller;
     final maxChars = (((cellW - 24) / 7.5).truncate()).clamp(3, 1 << 30);
-    final gutters = <Widget>[const SizedBox(height: headerH)];
+    final gutters = <Widget>[SizedBox(height: headerH)];
     final rows = <Widget>[
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -576,7 +588,7 @@ return Container(
     final c = controller;
     final t = tokens;
     if (raw == null) {
-      if (!inSpan) return const SizedBox(height: rowH);
+      if (!inSpan) return SizedBox(height: rowH);
       return Container(
         height: rowH,
         decoration: BoxDecoration(

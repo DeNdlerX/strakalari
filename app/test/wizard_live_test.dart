@@ -136,7 +136,7 @@ void main() {
       final s = AppState(configData: {
         'language': 'cs',
         'gemini_api_key': 'AIza-keep',
-        'gemini_model': 'gemini-3.8-flash',
+        'gemini_model': 'gemini-4-hydrogen',
         'gemini_auto_enabled': true,
         'gemini_prompt': 'custom prompt',
         'gemini_interval_days': 5,
@@ -215,7 +215,7 @@ void main() {
         expect(saved[key], equals(canonicalDefaults[key]),
             reason: '$key must stay byte-identical when untouched in wizard');
       }
-      expect(saved['gemini_model'], 'gemini-3.8-flash');
+      expect(saved['gemini_model'], 'gemini-4-hydrogen');
       expect(saved['gemini_auto_enabled'], isTrue);
       expect(saved['gemini_prompt'], 'custom prompt');
       expect(saved['gemini_interval_days'], 5);
@@ -1119,6 +1119,123 @@ void main() {
       expect(c.calPreset(), isNot('gekom_2026_2027'));
       c.pressNext();
       expect(s.config.get('school_preset_id', ''), 'custom');
+    });
+
+    testWidgets(
+        'school search scales to 200+ schools, keeps Another school separate, and handles empty results',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final savedLang = Strings.lang;
+      addTearDown(() => Strings.lang = savedLang);
+      Strings.lang = 'cs';
+
+      final manySchools = <SchoolGroup>[
+        for (var i = 1; i <= 220; i++)
+          (
+            name: 'Střední škola ${i.toString().padLeft(3, '0')}',
+            presets: [
+              (
+                id: 'ss_$i',
+                title: 'Střední škola $i 2026/2027',
+                category: '2026/2027',
+              ),
+            ],
+          ),
+        (
+          name: 'Gymnázium Jana Nerudy',
+          presets: [
+            (id: 'gjn_1', title: 'Gymnázium Jana Nerudy 1', category: 'Nižší'),
+            (id: 'gjn_4', title: 'Gymnázium Jana Nerudy 4', category: 'Maturitní'),
+          ],
+        ),
+      ];
+
+      final saved = <String, Object?>{};
+      final c = WizardController(
+        config: {'language': 'cs'},
+        onSave: (u) {
+          saved.addAll(u);
+          return true;
+        },
+      )
+        ..step = WizardController.stepSchool
+        ..schoolOptions = manySchools;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: WizardView(
+              controller: c,
+              tokens: AppTokens.dark(),
+              narrow: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Long lists render in a virtualized scrollable list and keep Another school
+      // immediately visible outside the list without scrolling 220 items.
+      expect(find.byKey(const Key('wiz:school_search')), findsOneWidget);
+      expect(find.byKey(const Key('wiz:school_list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('school:custom')), findsOneWidget);
+      expect(find.text(Strings.get('wiz_school_other_section')), findsOneWidget);
+      expect(find.byKey(const ValueKey('school:Gymnázium Jana Nerudy')), findsNothing);
+
+      // Diacritics-free search finds Gymnázium Jana Nerudy and lets user pick a category.
+      await tester.enterText(
+          find.byKey(const Key('wiz:school_search')), 'gymnazium nerudy');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('school:Gymnázium Jana Nerudy')), findsOneWidget);
+      expect(find.byKey(const Key('wiz:school_list')), findsNothing);
+      expect(find.byKey(const Key('wiz:school_search_clear')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('school:Gymnázium Jana Nerudy')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('preset:gjn_4')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('preset:gjn_4')));
+      await tester.pump();
+      expect(c.calPreset(), 'gjn_4');
+
+      // Clearing search restores the full virtualized list and pins the selected school at top.
+      await tester.tap(find.byKey(const Key('wiz:school_search_clear')));
+      await tester.pump();
+      expect(find.byKey(const Key('wiz:school_list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('school:Gymnázium Jana Nerudy')), findsOneWidget);
+
+      // Searching for an unlisted school shows empty state + Another school directly below.
+      await tester.enterText(
+          find.byKey(const Key('wiz:school_search')), 'Neexistujici skola XYZ');
+      await tester.pump();
+      expect(find.byKey(const Key('wiz:school_no_results')), findsOneWidget);
+      expect(find.textContaining('Neexistujici skola XYZ'), findsWidgets);
+      expect(find.byKey(const ValueKey('school:custom')), findsOneWidget);
+
+      // Picking Another school from the no-results view selects custom and allows Continue.
+      await tester.tap(find.byKey(const ValueKey('school:custom')));
+      await tester.pump();
+      expect(c.calPreset(), customId);
+      expect(c.nextEnabled, isTrue);
+
+      // Empty-state Clear search button resets the query.
+      await tester.tap(find.byKey(const Key('wiz:school_clear_empty')));
+      await tester.pump();
+      expect(find.byKey(const Key('wiz:school_no_results')), findsNothing);
+      expect(find.byKey(const Key('wiz:school_list')), findsOneWidget);
+
+      // Submitting a search with a single match selects that school immediately.
+      await tester.enterText(
+          find.byKey(const Key('wiz:school_search')), 'Stredni skola 142');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      expect(c.calPreset(), 'ss_142');
+
+      await tester.tap(find.byKey(const Key('wiz:next_btn')));
+      await tester.pump();
+      expect(saved, {'school_preset_id': 'ss_142'});
     });
   });
 

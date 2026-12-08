@@ -1216,6 +1216,46 @@ void main() {
       }
     });
 
+    test('autoUnorderAllCancelsAllOpenDaysAndSuppressesAutoOrder', () async {
+      saveDataCache(<String, Object?>{}, replace: true);
+      final calls = <Object?>[];
+      final app = FakeApp(calls, orderMode: 'auto', menu: fourDayMenu())
+        ..orderedDict = {
+          plannedDay: 't1&1&0',
+          freeDay: 't2&1&0',
+          partialDay: 't3&1&0',
+          absenceDay: 't4&1&0',
+          // keptWholeDay is unordered: must NOT be auto-ordered while unorder-all is on
+        };
+      final cfg = <String, Object?>{
+        ...baseF3Config(orderMode: 'auto'),
+        'strava_auto_unorder_all': true,
+      };
+      final result = await withClock(
+        Clock.fixed(DateTime(2099, 10, 1, 9, 0)),
+        () => runRefresh(
+          app,
+          cfg,
+          scope: 'strava',
+          keptLunchDays: {absenceDay},
+        ),
+      );
+      expect(result.lunchesOrdered, 0);
+      expect(result.lunchesCancelled, 3);
+      expect(result.autoCancelledDays, {plannedDay, freeDay, partialDay});
+      expect(
+        result.autoCancelledReasons,
+        {
+          plannedDay: 'planned',
+          freeDay: 'free_day',
+          partialDay: 'auto_unorder',
+        },
+      );
+      // keptLunchDays stays ordered; unordered day stays unordered.
+      expect(app.orderedDict[absenceDay], 't4&1&0');
+      expect(app.orderedDict.containsKey(keptWholeDay), isFalse);
+    });
+
     test('multiDayPartialEdgesCancelsOnlyWholeMiddleDay (R5 M1)', () async {
       for (final mode in ['confirm', 'auto']) {
         saveDataCache(<String, Object?>{}, replace: true);

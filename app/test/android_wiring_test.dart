@@ -35,5 +35,23 @@ void main() {
     expect(code, isNot(contains('Notifications.show')));
     expect(code, contains('AlarmReceiver.scheduleNext(context)'));
     expect(code, contains('TimetableWidgetProvider.refreshAll(context)'));
+    expect(code, contains('LunchesWidgetProvider.refreshAll(context)'));
+  });
+
+  test('lunchesWidgetIsRegisteredInManifestAndChannel', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml');
+    if (manifest.existsSync()) {
+      final xml = manifest.readAsStringSync();
+      expect(xml, contains('LunchesWidgetProvider'));
+      expect(xml, contains('LunchesWidgetService'));
+      expect(xml, contains('@xml/lunches_widget_info'));
+    }
+    final channel = File(
+        'android/app/src/main/java/io/github/dendlerx/strakalari/android/StrakalariChannel.java');
+    if (channel.existsSync()) {
+      final java = channel.readAsStringSync();
+      expect(java, contains('case "updateLunchesWidget":'));
+      expect(java, contains('LunchesWidgetProvider.PREFS'));
+    }
   });
 }

@@ -25,6 +25,7 @@ import '../storage/helpers.dart';
 import '../lunches/lunch_cutoff.dart'
     show isValidCutoffTime, normalizeCutoffTime;
 import 'grades.dart' show bandsValid, defaultBands, normalizeBands;
+import 'matching.dart' show stripDiacritics;
 
 const int presetVersion = 1;
 
@@ -44,7 +45,7 @@ const Map<String, Object> gekom20262027 = {
   'sem2_close': '26.04.2027',
   // Lunch ordering cutoff (Strava): orders close at this time on the
   // previous business day (Mon–Fri minus free days).
-  'lunch_cutoff_time': '12:00',
+  'lunch_cutoff_time': '13:00',
   // Percent -> grade conversion ("Tabulka převodu hodnocení" in
   // Bakaláři): the top of grades 2–5; each value is already the worse
   // grade. GEKOM: 1 = 100–87, 2 = 87–72, 3 = 72–55, 4 = 55–40, 5 = 40–0
@@ -298,6 +299,131 @@ List<SchoolGroup> schoolGroups([String language = 'cs']) {
   }
   out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   return out;
+}
+
+final RegExp _schoolWordSplitRe = RegExp(r'[\s,.\-_/()]+');
+
+String _normSchoolSearch(Object? raw) =>
+    stripDiacritics(raw).toLowerCase().trim();
+
+List<String> _schoolWords(String normalized) => normalized
+    .split(_schoolWordSplitRe)
+    .where((w) => w.isNotEmpty)
+    .toList();
+
+/// Filters and ranks [groups] by [query] (case- and diacritics-insensitive).
+///
+/// Matches against each group's school name, its presets' titles, categories,
+/// and ids, plus optional preset metadata (`city`, `region`, `aliases`,
+/// `bakalari_url`, `strava_canteen_id`) when resolvable via [presetLookup]
+/// (defaults to [allPresets]).
+///
+/// Multi-word queries require every whitespace-separated token to match in any
+/// order. Initialism matching is supported against school name words (e.g.
+/// `"gjn"` matches `"Gymnázium Jana Nerudy"`). When [query] is blank, returns
+/// a shallow copy of [groups] unchanged.
+List<SchoolGroup> searchSchoolGroups(
+  List<SchoolGroup> groups,
+  String query, {
+  Map<String, Map<String, Object?>>? presetLookup,
+}) {
+  final q = _normSchoolSearch(query);
+  if (q.isEmpty) return List<SchoolGroup>.of(groups);
+  final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+  if (tokens.isEmpty) return List<SchoolGroup>.of(groups);
+
+  final lookup = presetLookup ?? allPresets();
+  final scored = <({SchoolGroup group, int rank, String nameNorm})>[];
+
+  for (final group in groups) {
+    final nameNorm = _normSchoolSearch(group.name);
+    final nameWords = _schoolWords(nameNorm);
+    final initials = [for (final w in nameWords) w[0]].join();
+
+    final extraParts = <String>[];
+    for (final opt in group.presets) {
+      extraParts.add(_normSchoolSearch(opt.title));
+      extraParts.add(_normSchoolSearch(opt.category));
+      extraParts.add(_normSchoolSearch(opt.id));
+      final meta = lookup[opt.id];
+      if (meta != null) {
+        for (final field in const [
+          'city',
+          'region',
+          'bakalari_url',
+          'strava_canteen_id',
+        ]) {
+          final v = meta[field];
+          if (v != null) {
+            final norm = _normSchoolSearch(v);
+            if (norm.isNotEmpty) extraParts.add(norm);
+          }
+        }
+        final aliases = meta['aliases'];
+        if (aliases is List) {
+          for (final a in aliases) {
+            final norm = _normSchoolSearch(a);
+            if (norm.isNotEmpty) extraParts.add(norm);
+          }
+        } else if (aliases is String) {
+          final norm = _normSchoolSearch(aliases);
+          if (norm.isNotEmpty) extraParts.add(norm);
+        }
+      }
+    }
+
+    final extrasText = extraParts.join(' ');
+    final haystack = extrasText.isEmpty ? nameNorm : '$nameNorm $extrasText';
+
+    bool tokenMatches(String tok) {
+      if (haystack.contains(tok)) return true;
+      if (tok.length >= 2 && initials.length >= 2 && initials.startsWith(tok)) {
+        return true;
+      }
+      return false;
+    }
+
+    if (!tokens.every(tokenMatches)) continue;
+
+    final int rank;
+    if (nameNorm == q) {
+      rank = 0;
+    } else if (nameNorm.startsWith(q)) {
+      rank = 1;
+    } else if (nameWords.any((w) => w.startsWith(q)) ||
+        (tokens.length > 1 &&
+            tokens.every((t) => nameWords.any((w) => w.startsWith(t))))) {
+      rank = 2;
+    } else if (nameNorm.contains(q) || tokens.every(nameNorm.contains)) {
+      rank = 3;
+    } else if ((initials.length >= 2 && initials.startsWith(q)) ||
+        tokens.every((t) =>
+            nameNorm.contains(t) ||
+            (t.length >= 2 &&
+                initials.length >= 2 &&
+                initials.startsWith(t)))) {
+      rank = 4;
+    } else {
+      final allWords = _schoolWords(haystack);
+      if (tokens.every((t) => allWords.any((w) => w.startsWith(t)))) {
+        rank = 5;
+      } else {
+        rank = 6;
+      }
+    }
+
+    scored.add((group: group, rank: rank, nameNorm: nameNorm));
+  }
+
+  scored.sort((a, b) {
+    final r = a.rank.compareTo(b.rank);
+    if (r != 0) return r;
+    final n = a.nameNorm.compareTo(b.nameNorm);
+    if (n != 0) return n;
+    return a.group.name.toLowerCase().compareTo(b.group.name.toLowerCase());
+  });
+
+  return [for (final s in scored) s.group];
 }
 
 /// `[(id, title)]` for pickers: presets by title, then `custom` last.

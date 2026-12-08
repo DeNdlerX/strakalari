@@ -561,12 +561,9 @@ mixin ExcuseFormMixin on BakalariClientBase, DataMixin {
         hourFrom: hourFrom,
         hourTo: hourTo,
         text: text);
-    final recipient = values['${_p}cmbRecipient'] ?? '';
-    final preview = text.split(RegExp(r'\s+')).join(' ');
-    return (
-      fields,
-      '$what, to $recipient: ${preview.substring(0, preview.length > 120 ? 120 : preview.length)}'
-    );
+    // Only the days/lessons go to the log: the teacher's name and the
+    // (possibly medical) excuse text stay out of log.txt.
+    return (fields, what);
   }
 
   /// True when a new excuse for exactly these days (and lessons) is in

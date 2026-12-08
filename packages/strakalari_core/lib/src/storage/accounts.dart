@@ -58,7 +58,7 @@ final RegExp validAccountIdPattern = RegExp(r'^[a-z0-9][a-z0-9_-]{0,39}$');
 /// Shared settings stored once in `<rootDir>/global.json` (25 keys).
 ///
 /// Every other canonical key in [canonicalDefaults] lives in
-/// `<rootDir>/accounts/<id>/config.json` (56 keys).
+/// `<rootDir>/accounts/<id>/config.json` (57 keys).
 const Set<String> globalConfigKeys = {
   // Appearance & UI layout (5)
   'theme',
@@ -589,13 +589,20 @@ class AccountRegistry {
     String rootDir, {
     DateTime? now,
   }) {
-    final migrateLock = InterProcessLock(p.join(rootDir, 'migrate.lock'));
-    if (!migrateLock.acquire(timeoutS: 30.0)) {
+    // Callers that already hold a lock (AccountManager holds
+    // accounts.json.lock, the layout setup migrate.lock) must not wait on
+    // their own lock: it would time out every time.
+    final migratePath = p.join(rootDir, 'migrate.lock');
+    final migrateLock = InterProcessLock(migratePath);
+    if (!InterProcessLock.heldByThisProcess(migratePath) &&
+        !migrateLock.acquire(timeoutS: 30.0)) {
       throw StateError('Could not lock migrate.lock to rebuild accounts.json.');
     }
     try {
-      final regLock = InterProcessLock(p.join(rootDir, '$accountsFile.lock'));
-      if (!regLock.acquire(timeoutS: 10.0)) {
+      final regLockPath = p.join(rootDir, '$accountsFile.lock');
+      final regLock = InterProcessLock(regLockPath);
+      if (!InterProcessLock.heldByThisProcess(regLockPath) &&
+          !regLock.acquire(timeoutS: 10.0)) {
         throw StateError(
             'Could not lock accounts.json.lock to rebuild accounts.json.');
       }
