@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'package:app/controllers/app_state.dart';
 import 'package:app/features/common/app_tokens.dart';
+import 'package:app/features/timetable/timetable_lists.dart';
 import 'package:app/features/timetable/timetable_live.dart';
+import 'package:app/features/timetable/timetable_tables.dart';
 import 'package:app/l10n/strings.dart';
 import 'package:app/shell/theme.dart';
 import 'package:flutter/material.dart';
@@ -92,37 +94,40 @@ void main() {
     expect(s.tutorial?.$1, 'timetable');
   });
 
-  // tests/test_mobile.py::test_phone_timetable_grid_scrolls_sideways
-  testWidgets('phoneTimetableGridScrollsSideways', (tester) async {
+  // The default phone table fits the whole week on the screen; with very
+  // many periods it scrolls sideways instead of squashing the cells.
+  testWidgets('phone fit table shows the week without scrolling',
+      (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1.0;
-    // The test engine's block font (Ahem) is far wider than the real one, so
-    // the period-time labels wrap and report a RenderFlex overflow that the
-    // shipped fonts do not have. Only that message is ignored.
+    // The test engine's block font (Ahem) is far wider than the real one;
+    // only its overflow message is ignored.
     final previous = FlutterError.onError;
     FlutterError.onError = (details) {
       if (details.exceptionAsString().contains('overflowed')) return;
       previous?.call(details);
     };
     addTearDown(() => FlutterError.onError = previous);
-    final s = AppState(
-      configData: {
-        'tutorials_done': ['intro'],
-      },
-      data: {
-        'timetable': {
-          '12.10.2026': [
-            for (var p = 1; p <= 8; p++)
-              {'subject': 'Predmet$p', 'time': '$p (8:00 - 8:45)'},
-          ],
+    Future<void> pumpWith(int periods) async {
+      tester.view.physicalSize = const Size(390, 844);
+      final s = AppState(
+        configData: {
+          'tutorials_done': ['intro', 'timetable'],
         },
-      },
-    );
-    Future<void> pumpAt(double width) async {
-      tester.view.physicalSize = Size(width, 844);
+        data: {
+          'timetable': {
+            '12.10.2026': [
+              for (var p = 1; p <= periods; p++)
+                {'subject': 'Predmet$p', 'time': '$p (8:00 - 8:45)'},
+            ],
+          },
+        },
+      );
       await tester.pumpWidget(
         ProviderScope(
+          // A new scope per pump, or the first override sticks.
+          key: ValueKey(periods),
           overrides: [
             appStateProvider.overrideWith(() => FixedAppStateController(s)),
           ],
@@ -143,43 +148,79 @@ void main() {
       await tester.pump();
     }
 
-    double headerCellWidth() => tester
-        .getSize(find
-            .ancestor(of: find.text('1.'), matching: find.byType(SizedBox))
-            .first)
-        .width;
+    final sideways = find.descendant(
+        of: find.byType(PhoneFitTable),
+        matching: find.byWidgetPredicate((w) =>
+            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal));
 
-    await pumpAt(390);
-    expect(
-        find.byWidgetPredicate((w) =>
-            w is SingleChildScrollView && w.scrollDirection == Axis.horizontal),
-        findsWidgets);
-    final narrowRow = tester.getSize(find.byWidgetPredicate((w) =>
-            w is SingleChildScrollView &&
-            w.scrollDirection == Axis.horizontal).first);
-    // Eight 92 px cells never fit a 390 px page, so the grid scrolls.
+    await pumpWith(9);
+    expect(find.byType(PhoneFitTable), findsOneWidget);
+    expect(sideways, findsNothing);
+    final cellW = tester.getSize(find.ancestor(
+            of: find.text('9'), matching: find.byType(SizedBox)).first).width;
+    expect(cellW, greaterThanOrEqualTo(PhoneFitTable.minCellW));
+    expect(tester.getRect(find.text('9')).right, lessThanOrEqualTo(390));
+
+    await pumpWith(14);
+    expect(sideways, findsOneWidget);
+  });
+
+  testWidgets('phone detailed table scrolls sideways to the running lesson',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 844);
+    final previous = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      previous?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = previous);
+    final s = AppState(
+      configData: {
+        'tutorials_done': ['intro', 'timetable'],
+        'timetable_phone_table': 'detailed',
+      },
+      data: {
+        'timetable': {
+          '12.10.2026': [
+            for (var p = 1; p <= 8; p++)
+              {
+                'subject': 'Predmet$p',
+                'time': '$p (${7 + p}:00 - ${7 + p}:45)',
+              },
+          ],
+        },
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStateProvider.overrideWith(() => FixedAppStateController(s)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: LiveTimetableView(
+              tokens: AppTokens.dark(),
+              narrow: true,
+              now: DateTime(2026, 10, 12, 13, 10),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PhoneDetailedTable), findsOneWidget);
     final scrollable = tester.state<ScrollableState>(find
         .descendant(
-            of: find.byWidgetPredicate((w) =>
-                w is SingleChildScrollView &&
-                w.scrollDirection == Axis.horizontal).first,
+            of: find.byType(PhoneDetailedTable),
             matching: find.byType(Scrollable))
         .first);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
-    expect(narrowRow.width, lessThan(390));
-    expect(headerCellWidth(), 92); // PHONE_CELL_MIN_W
-
-    // Landscape (915 px): cells stretch to fill the width instead.
-    await pumpAt(915);
-    final wide = tester.state<ScrollableState>(find
-        .descendant(
-            of: find.byWidgetPredicate((w) =>
-                w is SingleChildScrollView &&
-                w.scrollDirection == Axis.horizontal).first,
-            matching: find.byType(Scrollable))
-        .first);
-    expect(wide.position.maxScrollExtent, 0);
-    expect(headerCellWidth(), greaterThan(92));
+    // 13:10 is in period 6: the table opens scrolled past the morning.
+    expect(scrollable.position.pixels, greaterThan(0));
+    expect(find.text('Predmet6'), findsOneWidget);
   });
 
   // Checkpoint B BR3-M2: `timetable.py` GAP = 4 between the cells of a row,
@@ -237,7 +278,7 @@ void main() {
     });
   }
 
-  group('P6 timetable phone polish', () {
+  group('phone timetable', () {
     AppState weekState(DateTime monday, {String view = 'table'}) {
       String d(int offset) {
         final dt = addDays(monday, offset);
@@ -292,24 +333,7 @@ void main() {
       );
     }
 
-    testWidgets(
-        'table legend is fully visible above bottom bar, list rows space period from time, and selected week button stands out',
-        (tester) async {
-      addTearDown(tester.view.reset);
-      tester.view.devicePixelRatio = 1.0;
-      tester.view.physicalSize = const Size(390, 844);
-      Strings.lang = 'cs';
-
-      final previous = FlutterError.onError;
-      FlutterError.onError = (details) {
-        if (details.exceptionAsString().contains('overflowed')) return;
-        previous?.call(details);
-      };
-      addTearDown(() => FlutterError.onError = previous);
-
-      final monday = DateTime(2026, 10, 12);
-      final s = weekState(monday, view: 'table');
-
+    Future<void> pumpPhone(WidgetTester tester, AppState s, DateTime now) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -318,21 +342,12 @@ void main() {
           child: MaterialApp(
             theme: darkTokens.toThemeData(),
             home: Scaffold(
-              appBar: AppBar(toolbarHeight: 56),
-              bottomNavigationBar: NavigationBar(
-                selectedIndex: 1,
-                destinations: const [
-                  NavigationDestination(icon: Icon(Icons.home), label: 'Dnes'),
-                  NavigationDestination(
-                      icon: Icon(Icons.calendar_month), label: 'Rozvrh'),
-                ],
-              ),
               body: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: LiveTimetableView(
                   tokens: AppTokens.dark(),
                   narrow: true,
-                  now: DateTime(2026, 10, 12, 10, 0),
+                  now: now,
                 ),
               ),
             ),
@@ -340,58 +355,105 @@ void main() {
         ),
       );
       await tester.pump();
+    }
 
-      // (a) Legend must sit completely inside the visible body above the bottom bar.
-      final bodyRect = tester.getRect(find.byType(LiveTimetableView));
-      final legendNow = find.text(Strings.get('legend_now'));
-      expect(legendNow, findsOneWidget);
-      expect(
-        tester.getRect(legendNow).bottom,
-        lessThanOrEqualTo(bodyRect.bottom),
-      );
+    void phoneView(WidgetTester tester) {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(390, 844);
+      Strings.lang = 'cs';
+      final previous = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains('overflowed')) return;
+        previous?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = previous);
+    }
 
-      // (c) On this week, Tento tyden is ElevatedButton and Staly is OutlinedButton.
-      expect(
-        find.widgetWithText(ElevatedButton, Strings.get('this_week')),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(OutlinedButton, Strings.get('stable_view')),
-        findsOneWidget,
-      );
+    testWidgets('compact header: no legend, menu, and "Tento týden" only away',
+        (tester) async {
+      phoneView(tester);
+      final s = weekState(DateTime(2026, 10, 12));
+      await pumpPhone(tester, s, DateTime(2026, 10, 12, 10, 0));
 
-      // Switching to next week turns Tento tyden back into OutlinedButton.
-      await tester.tap(find.byIcon(Icons.chevron_right));
+      expect(find.byType(PhoneFitTable), findsOneWidget);
+      expect(find.text(Strings.get('legend_now')), findsNothing);
+      final thisWeek = find.widgetWithText(TextButton, Strings.get('this_week'));
+      expect(thisWeek, findsNothing);
+
+      // The first chevron is the week arrow (the changes list has more).
+      await tester.tap(find.byIcon(Icons.chevron_right).first);
       await tester.pump();
-      expect(
-        find.widgetWithText(OutlinedButton, Strings.get('this_week')),
-        findsOneWidget,
-      );
-
-      // Switching to Staly makes Staly ElevatedButton and Tento tyden OutlinedButton.
-      await tester
-          .tap(find.widgetWithText(OutlinedButton, Strings.get('stable_view')));
+      expect(thisWeek, findsOneWidget);
+      await tester.tap(thisWeek);
       await tester.pump();
-      expect(
-        find.widgetWithText(ElevatedButton, Strings.get('stable_view')),
-        findsOneWidget,
-      );
-      expect(
-        find.widgetWithText(OutlinedButton, Strings.get('this_week')),
-        findsOneWidget,
-      );
+      expect(thisWeek, findsNothing);
 
-      // (b) List view separates period number from time range.
-      await tester
-          .tap(find.widgetWithText(OutlinedButton, Strings.get('this_week')));
+      // ⋮ → Stálý rozvrh.
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckedPopupMenuItem<String>));
+      await tester.pumpAndSettle();
+      expect(s.showStableTimetable, isTrue);
+      expect(thisWeek, findsOneWidget);
+      await tester.tap(thisWeek);
       await tester.pump();
+      expect(s.showStableTimetable, isFalse);
+
+      // Tabulka | Seznam: the list is one day by default.
       await tester.tap(find.text(Strings.get('view_list')));
       await tester.pumpAndSettle();
+      expect(s.timetableView, 'list');
+      expect(find.byType(DayTimeline), findsOneWidget);
+      expect(find.text('Matematika'), findsOneWidget);
+    });
 
-      expect(find.byType(ExpansionTile), findsWidgets);
-      final periodRect = tester.getRect(find.text('1.').first);
-      final timeRect = tester.getRect(find.text('8:00 - 8:45').first);
-      expect(timeRect.left - periodRect.right, greaterThanOrEqualTo(4));
+    testWidgets('week list folds the finished days and opens them on tap',
+        (tester) async {
+      phoneView(tester);
+      final s = weekState(DateTime(2026, 10, 12), view: 'list')
+        ..config.data['timetable_list_style'] = 'week';
+      await pumpPhone(tester, s, DateTime(2026, 10, 14, 10, 0));
+
+      expect(find.byType(WeekList), findsOneWidget);
+      // Monday and Tuesday are over: folded. Wednesday to Friday are open.
+      expect(find.byIcon(Icons.expand_more), findsNWidgets(2));
+      expect(find.byIcon(Icons.expand_less), findsNWidgets(3));
+      await tester.tap(find.byIcon(Icons.expand_more).first);
+      await tester.pump();
+      expect(find.byIcon(Icons.expand_more), findsOneWidget);
+      // Any day folds shut too.
+      await tester.tap(find.byIcon(Icons.expand_less).last);
+      await tester.pump();
+      expect(find.byIcon(Icons.expand_more), findsNWidgets(2));
+    });
+
+    testWidgets('a substitution is blue, listed under the week, old → new',
+        (tester) async {
+      phoneView(tester);
+      final s = weekState(DateTime(2026, 10, 12));
+      final monday = (s.data['timetable'] as Map)['12.10.2026'] as List;
+      (monday.first as Map)['teacher'] = 'Mgr. Petr Horák';
+      await pumpPhone(tester, s, DateTime(2026, 10, 12, 7, 0));
+
+      expect(find.text(Strings.get('tt_band_substitution')), findsOneWidget);
+      expect(find.text(Strings.get('tt_week_changes')), findsOneWidget);
+      final changedCell = find.ancestor(
+          of: find.text(Strings.get('tt_band_substitution')),
+          matching: find.byType(Container));
+      final fills = tester
+          .widgetList<Container>(changedCell)
+          .map((c) => (c.decoration as BoxDecoration?)?.color)
+          .whereType<Color>();
+      final accent = AppTokens.dark().accent;
+      expect(fills.any((c) => c.b > c.r && c.b > c.g), isTrue,
+          reason: 'changed lessons are tinted with the blue accent $accent');
+
+      await tester.tap(find.text('Horák').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.textContaining('Nováková'), findsWidgets);
+      expect(find.textContaining('Horák'), findsWidgets);
     });
   });
 }

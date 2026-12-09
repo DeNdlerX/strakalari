@@ -55,17 +55,19 @@ const int maxAccountLabelLength = 60;
 /// Valid account ID format: lowercase alphanumeric, `_` or `-`, 1–40 chars.
 final RegExp validAccountIdPattern = RegExp(r'^[a-z0-9][a-z0-9_-]{0,39}$');
 
-/// Shared settings stored once in `<rootDir>/global.json` (26 keys).
+/// Shared settings stored once in `<rootDir>/global.json` (28 keys).
 ///
 /// Every other canonical key in [canonicalDefaults] lives in
 /// `<rootDir>/accounts/<id>/config.json` (57 keys).
 const Set<String> globalConfigKeys = {
-  // Appearance & UI layout (6)
+  // Appearance & UI layout (8)
   'theme',
   'language',
   'compact_density',
   'narrow_tabs',
   'timetable_view',
+  'timetable_list_style',
+  'timetable_phone_table',
   'marks_sort',
   // Onboarding & legal (3)
   'disclaimer_accepted',

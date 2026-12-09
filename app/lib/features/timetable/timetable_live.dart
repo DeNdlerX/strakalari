@@ -23,6 +23,11 @@ TimetableController timetableControllerFor(AppState s) {
   c.timetableMondayIso = s.timetableMondayIso;
   c.timetableView = s.timetableView == 'list' ? 'list' : 'table';
   c.showStableTimetable = s.showStableTimetable;
+  c.listStyle =
+      s.get('timetable_list_style', 'day') == 'week' ? 'week' : 'day';
+  c.phoneTable = s.get('timetable_phone_table', 'fit') == 'detailed'
+      ? 'detailed'
+      : 'fit';
   c.expandedDays.addAll(s.expandedDays);
 
   c.goTimetableWeekHook = s.goTimetableWeek;

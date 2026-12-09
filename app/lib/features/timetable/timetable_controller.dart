@@ -72,8 +72,7 @@ class LessonDetail {
 /// Week grouping, week navigation (stepping from live state so rapid
 /// clicks never lose a week), the stable-template view, grid/list
 /// toggle, the shared lesson look, focus period and the detail data
-/// all live here. Rendering sizes come from the view via [cellChars]
-/// / [phoneCellWidth].
+/// all live here. Rendering sizes come from the view via [cellChars].
 class TimetableController extends ChangeNotifier {
 TimetableController();
 
@@ -98,6 +97,14 @@ TimetableController();
 
   /// Stable-template view toggle (`show_stable_timetable`, in-memory).
   bool showStableTimetable = false;
+
+  /// Seznam style (`timetable_list_style`): `day` (one day, timeline)
+  /// or `week` (every day, collapsible).
+  String listStyle = 'day';
+
+  /// Phone table (`timetable_phone_table`): `fit` (the whole week on
+  /// the screen) or `detailed` (full names, scrolls sideways).
+  String phoneTable = 'fit';
 
   /// Day cards folded open (`tt:<iso>` keys).
   final Map<String, bool> expandedDays = {};
@@ -343,23 +350,6 @@ TimetableController();
     return chars < 3 ? 3 : chars;
   }
 
-  /// Phone cell width: fixed minimum, stretching on wider screens —
-  /// like `timetable._phone_table`.
-  double phoneCellWidth(double pageWidth, int periods) {
-    const gutter = 52.0;
-    const chrome = 2 * 12.0;
-    const gap = 4.0;
-    const rowPad = 2.0;
-    final free =
-        (pageWidth > 0 ? pageWidth : 390.0) - chrome - gutter - gap - 2 * rowPad;
-    // Python: `max(PHONE_CELL_MIN_W, int(...))` (int() truncates).
-    final per = (periods > 0
-            ? (free - gap * (periods - 1)) / periods
-            : free)
-        .truncateToDouble();
-    return per < 92.0 ? 92.0 : per;
-  }
-
   // -- focus -----------------------------------------------------------------------------
 
   /// `(period, 'now' | 'next')` on today's row, `(null, '')` elsewhere —
@@ -559,20 +549,7 @@ TimetableController();
     String? changeSummary;
     if (diff.isChange) {
       // What changed vs the stable timetable (usual vs actual).
-      Map<String, String> usual = const {};
-      try {
-        final key = (day.weekday - 1, parsed.period ?? -1);
-        final variants = stableBaseline[key];
-        final closest =
-            core.closestVariant(variants, lesson, day);
-        if (closest != null) {
-          usual = {
-            'subject': closest.subject,
-            'teacher': closest.teacher,
-            'room': closest.room,
-          };
-        }
-      } catch (_) {}
+      final usual = _usualValues(lesson, day, parsed);
       final actual = {
         'subject': parsed.subject,
         'teacher': parsed.teacher,
@@ -620,6 +597,187 @@ TimetableController();
       note: diff.note.isEmpty ? null : diff.note,
       changeSummary: changeSummary,
     );
+  }
+
+  /// Subject, teacher and room of the stable lesson closest to [lesson],
+  /// or an empty map when there is none.
+  Map<String, String> _usualValues(
+      Map<String, Object?> lesson, DateTime day, core.Lesson parsed) {
+    try {
+      final key = (day.weekday - 1, parsed.period ?? -1);
+      final closest =
+          core.closestVariant(stableBaseline[key], lesson, day);
+      if (closest == null) return const {};
+      return {
+        'subject': closest.subject,
+        'teacher': closest.teacher,
+        'room': closest.room,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Usual → actual value of each changed field (`subject`, `teacher`,
+  /// `room`), for the "Novák → Horák" lines. Empty when nothing changed
+  /// or the stable value is unknown.
+  Map<String, ({String usual, String actual})> changedValues(
+      Map<String, Object?> lesson, DateTime day) {
+    final diff = _diffOf(lesson, day);
+    if (!diff.isChange) return const {};
+    final parsed = core.Lesson.fromLegacy(lesson, day);
+    final usual = _usualValues(lesson, day, parsed);
+    final actual = {
+      'subject': parsed.subject,
+      'teacher': parsed.teacher,
+      'room': parsed.room,
+    };
+    final out = <String, ({String usual, String actual})>{};
+    for (final field in const ['subject', 'teacher', 'room']) {
+      if (!diff.changed.contains(field)) continue;
+      final old = usual[field] ?? '';
+      final now = actual[field] ?? '';
+      if (old.isNotEmpty && old != now) {
+        out[field] = (usual: old, actual: now);
+      }
+    }
+    return out;
+  }
+
+  // -- times -------------------------------------------------------------------------------------
+
+  /// Start and end minute of a lesson, or null when it has no clock.
+  ({int startMin, int endMin})? lessonSpan(
+          Map<String, Object?> raw, DateTime day) =>
+      clockRange(shortTime(core.Lesson.fromLegacy(raw, day).time));
+
+  /// True once a lesson is over: an earlier day, or it ended today.
+  bool isOver(Map<String, Object?> raw, DateTime day, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    if (day.isBefore(today)) return true;
+    if (day != today) return false;
+    final span = lessonSpan(raw, day);
+    return span != null && span.endMin <= now.hour * 60 + now.minute;
+  }
+
+  /// `8:00 – 12:35`: first start to last end of the lessons that are
+  /// taught, or empty.
+  String dayRange(List<Map<String, Object?>> lessons, DateTime day) {
+    int? first;
+    int? last;
+    for (final raw in taught(lessons)) {
+      final span = lessonSpan(raw, day);
+      if (span == null) continue;
+      if (first == null || span.startMin < first) first = span.startMin;
+      if (last == null || span.endMin > last) last = span.endMin;
+    }
+    if (first == null || last == null) return '';
+    return '${clockText(first)} – ${clockText(last)}';
+  }
+
+  /// `8:05` for 485.
+  static String clockText(int minutes) =>
+      '${minutes ~/ 60}:${(minutes % 60).toString().padLeft(2, '0')}';
+
+  // -- compact cells -------------------------------------------------------------------------
+
+  /// The short word under a compact table cell (`absence`, `supl.`,
+  /// `odpadá`, …) and its colour key (`absent | late | excused |
+  /// accent | muted`), or null when the lesson is as usual.
+  ({String text, String color})? band(LessonLook look) {
+    if (look.cancelled) {
+      return (text: Strings.get('tt_band_cancelled'), color: 'muted');
+    }
+    switch (look.parsed.status.toLowerCase()) {
+      case 'absent':
+        return (text: Strings.get('tt_band_absent'), color: 'absent');
+      case 'late':
+        return (text: Strings.get('tt_band_late'), color: 'late');
+      case 'early':
+      case 'soon':
+        return (text: Strings.get('tt_band_early'), color: 'late');
+      case 'excused':
+        return (text: Strings.get('tt_band_excused'), color: 'excused');
+    }
+    if (!look.diff.isChange) return null;
+    final changed = look.changed;
+    if (changed.contains('added')) {
+      return (text: Strings.get('tt_band_added'), color: 'accent');
+    }
+    if (changed.contains('teacher')) {
+      return (text: Strings.get('tt_band_substitution'), color: 'accent');
+    }
+    if (changed.contains('room') &&
+        changed.difference({'room', 'notice'}).isEmpty) {
+      return (text: Strings.get('tt_band_room'), color: 'accent');
+    }
+    return (text: Strings.get('tt_band_change'), color: 'accent');
+  }
+
+  /// Changed and cancelled lessons of a week, in day and period order
+  /// (the "Změny v tomto týdnu" list).
+  List<({DateTime day, Map<String, Object?> raw, LessonLook look})>
+      weekChanges(Map<DateTime, List<Map<String, Object?>>> weekDays) {
+    final out =
+        <({DateTime day, Map<String, Object?> raw, LessonLook look})>[];
+    final days = weekDays.keys.toList()..sort();
+    for (final day in days) {
+      final lessons = (weekDays[day] ?? const []).toList()
+        ..sort((a, b) =>
+            listOrderKey(a, day).compareTo(listOrderKey(b, day)));
+      for (final raw in lessons) {
+        final look = this.look(raw, day);
+        if (look.cancelled || look.diff.isChange) {
+          out.add((day: day, raw: raw, look: look));
+        }
+      }
+    }
+    return out;
+  }
+
+  /// What a day's pill in the day strip marks with dots.
+  ({bool absent, bool late, bool excused, bool change, bool note})
+      dayFlags(List<Map<String, Object?>> lessons, DateTime day) {
+    var absent = false, late = false, excused = false;
+    var change = false, note = false;
+    for (final raw in lessons) {
+      final look = this.look(raw, day);
+      switch (look.bar) {
+        case 'absent':
+          absent = true;
+        case 'late':
+          late = true;
+        case 'excused':
+          excused = true;
+      }
+      if (look.cancelled || look.diff.isChange) change = true;
+      if (look.diff.note.isNotEmpty && !look.diff.isChange) note = true;
+    }
+    return (
+      absent: absent,
+      late: late,
+      excused: excused,
+      change: change,
+      note: note
+    );
+  }
+
+  /// `[(2, "Absence"), (1, "Suplování")]`: how often each tag occurs on
+  /// a day, for the chips of a folded day.
+  List<({int count, String tag, String color})> tagCounts(
+      List<Map<String, Object?>> lessons, DateTime day) {
+    final counts = <String, ({int count, String color})>{};
+    for (final raw in lessons) {
+      final look = this.look(raw, day);
+      if (look.tag.isEmpty) continue;
+      final prev = counts[look.tag];
+      counts[look.tag] =
+          (count: (prev?.count ?? 0) + 1, color: look.tagColor);
+    }
+    return [
+      for (final e in counts.entries)
+        (count: e.value.count, tag: e.key, color: e.value.color)
+    ];
   }
 
   /// `7 hodin · 2× Absence · 1× Změna` summary for a day card —

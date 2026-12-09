@@ -8,6 +8,7 @@ import 'package:app/features/more.dart';
 import 'package:app/features/settings/settings_controller.dart';
 import 'package:app/features/settings/settings_view.dart';
 import 'package:app/features/timetable/timetable_controller.dart';
+import 'package:app/features/timetable/timetable_lists.dart';
 import 'package:app/features/timetable/timetable_view.dart';
 import 'package:app/features/today/today_live.dart';
 import 'package:app/features/today/today_view.dart';
@@ -104,22 +105,34 @@ void main() {
         ],
       };
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: TimetableView(
-              controller: controller,
-              tokens: AppTokens.dark(),
-              narrow: true,
+      Future<void> pump() => tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: TimetableView(
+                  controller: controller,
+                  tokens: AppTokens.dark(),
+                  narrow: true,
+                  now: DateTime(2026, 10, 12, 7, 0),
+                ),
+              ),
             ),
-          ),
-        ),
-      );
+          );
+      await pump();
 
-      expect(find.byType(ExpansionTile), findsWidgets);
+      // "Po dnech": Monday as a timeline; the day starts with the 2nd
+      // period, so the 1st and the empty 3rd show as free.
+      expect(find.byType(DayTimeline), findsOneWidget);
+      expect(find.text(Strings.get('tt_free')), findsNWidgets(2));
 
+      // "Celý týden": every day folds.
+      controller.listStyle = 'week';
+      await pump();
+      expect(find.byType(WeekList), findsOneWidget);
+      expect(find.byIcon(Icons.expand_less), findsNWidgets(2));
       controller.setDayExpanded('tt:2026-10-12', false);
       expect(controller.isDayExpanded('tt:2026-10-12'), isFalse);
+      await tester.pump();
+      expect(find.byIcon(Icons.expand_more), findsOneWidget);
     });
   });
 
