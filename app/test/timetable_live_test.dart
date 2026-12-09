@@ -94,9 +94,9 @@ void main() {
     expect(s.tutorial?.$1, 'timetable');
   });
 
-  // The default phone table fits the whole week on the screen; with very
-  // many periods it scrolls sideways instead of squashing the cells.
-  testWidgets('phone fit table shows the week without scrolling',
+  // The default phone table fits a short week on the screen; with more
+  // periods it scrolls sideways instead of squashing the cells.
+  testWidgets('phone compact table fits short days and scrolls long ones',
       (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -153,15 +153,15 @@ void main() {
         matching: find.byWidgetPredicate((w) =>
             w is SingleChildScrollView && w.scrollDirection == Axis.horizontal));
 
-    await pumpWith(9);
+    await pumpWith(5);
     expect(find.byType(CompactTable), findsOneWidget);
     expect(sideways, findsNothing);
     final cellW = tester.getSize(find.ancestor(
-            of: find.text('9'), matching: find.byType(SizedBox)).first).width;
+            of: find.text('5'), matching: find.byType(SizedBox)).first).width;
     expect(cellW, greaterThanOrEqualTo(CompactTable.minCellW));
-    expect(tester.getRect(find.text('9')).right, lessThanOrEqualTo(390));
+    expect(tester.getRect(find.text('5')).right, lessThanOrEqualTo(390));
 
-    await pumpWith(14);
+    await pumpWith(9);
     expect(sideways, findsOneWidget);
   });
 
@@ -221,6 +221,62 @@ void main() {
     // 13:10 is in period 6: the table opens scrolled past the morning.
     expect(scrollable.position.pixels, greaterThan(0));
     expect(find.text('Predmet6'), findsOneWidget);
+  });
+
+  testWidgets('phone compact table scrolls sideways to the running lesson',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(390, 844);
+    final previous = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (details.exceptionAsString().contains('overflowed')) return;
+      previous?.call(details);
+    };
+    addTearDown(() => FlutterError.onError = previous);
+    final s = AppState(
+      configData: {
+        'tutorials_done': ['intro', 'timetable'],
+      },
+      data: {
+        'timetable': {
+          '12.10.2026': [
+            for (var p = 1; p <= 8; p++)
+              {
+                'subject': 'Predmet$p',
+                'time': '$p (${7 + p}:00 - ${7 + p}:45)',
+              },
+          ],
+        },
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStateProvider.overrideWith(() => FixedAppStateController(s)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: LiveTimetableView(
+              tokens: AppTokens.dark(),
+              narrow: true,
+              now: DateTime(2026, 10, 12, 13, 10),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CompactTable), findsOneWidget);
+    final scrollable = tester.state<ScrollableState>(find
+        .descendant(
+            of: find.byType(CompactTable),
+            matching: find.byType(Scrollable))
+        .first);
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+    // 13:10 is in period 6: the table opens scrolled past the morning.
+    expect(scrollable.position.pixels, greaterThan(0));
   });
 
   testWidgets('the detailed table is the same on a wide screen',

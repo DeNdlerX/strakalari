@@ -248,13 +248,14 @@ class _FreeSlot extends StatelessWidget {
       );
 }
 
-// -- compact table: the whole week fits the width ------------------------------------------
+// -- compact table: short names, as many periods as fit ------------------------------------
 
-/// Days down, periods across, every period on the screen: each cell
-/// shows the room, the subject's short name, the teacher and a coloured
-/// strip saying what happened (absence, supl., odpadá, …). Past lessons
-/// are dimmed, the running one is ringed.
-class CompactTable extends StatelessWidget {
+/// Days down, periods across: each cell shows the room, the subject's
+/// short name, the teacher and a coloured strip saying what happened
+/// (absence, supl., odpadá, …). Past lessons are dimmed, the running one
+/// is ringed. Cells never get narrower than [minCellW]; a longer day
+/// scrolls sideways and opens at the running (or next) lesson.
+class CompactTable extends StatefulWidget {
   final TimetableController controller;
   final Tokens tok;
   final TtWeek week;
@@ -272,7 +273,50 @@ class CompactTable extends StatelessWidget {
 
   static const double gutterW = 36;
   static const double gap = 4;
-  static const double minCellW = 32;
+  static const double minCellW = 56;
+
+  @override
+  State<CompactTable> createState() => _CompactTableState();
+}
+
+class _CompactTableState extends State<CompactTable> {
+  static const double gutterW = CompactTable.gutterW;
+  static const double gap = CompactTable.gap;
+  static const double minCellW = CompactTable.minCellW;
+
+  final ScrollController _scroll = ScrollController();
+  double _cellW = minCellW;
+
+  TimetableController get controller => widget.controller;
+  Tokens get tok => widget.tok;
+  TtWeek get week => widget.week;
+  double get textScale => widget.textScale;
+  TtOpen get onOpen => widget.onOpen;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showFocus());
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls so the running (or next) lesson is on the screen, with the
+  /// period before it showing too.
+  void _showFocus() {
+    if (!mounted || !_scroll.hasClients) return;
+    final focus = week.focusPeriod;
+    if (focus == null) return;
+    final idx = week.periods.indexOf(focus);
+    if (idx <= 0) return;
+    final target = ((idx - 1) * (_cellW + gap))
+        .clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.jumpTo(target);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +328,7 @@ class CompactTable extends StatelessWidget {
       final scrolls = cellW < minCellW;
       if (scrolls) cellW = minCellW;
       cellW = cellW.floorToDouble();
+      _cellW = cellW;
       final rowH = 96 * textScale;
       final headH = 34 * textScale;
       return _table(context, cellW, rowH, headH, scrolls);
@@ -353,7 +398,9 @@ class CompactTable extends StatelessWidget {
         Expanded(
           child: scrolls
               ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal, child: body)
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  child: body)
               : body,
         ),
       ],
