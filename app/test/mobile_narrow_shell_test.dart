@@ -590,6 +590,11 @@ void main() {
       expect(state.settingsSection, 'alarm');
       expect(state.settingsOpen, isTrue);
 
+      state.applyLaunchRoute('komens?message=7');
+      await tester.pumpAndSettle();
+      expect(currentPath(), '/komens');
+      expect(state.komensLaunch, {'message': '7'});
+
       state.applyLaunchRoute('not/a/real/route');
       await tester.pumpAndSettle();
       expect(currentPath(), '/today');

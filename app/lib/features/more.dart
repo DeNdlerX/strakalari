@@ -41,6 +41,7 @@ class MorePage extends StatelessWidget {
     'today': (Icons.home_outlined, 'nav_today'),
     'timetable': (Icons.calendar_month_outlined, 'nav_timetable'),
     'komens': (Icons.mail_outline, 'nav_komens'),
+    'events': (Icons.event_note_outlined, 'nav_events'),
     'absences': (Icons.event_busy_outlined, 'nav_absences'),
     'marks': (Icons.grade_outlined, 'nav_marks'),
     'lunches': (Icons.restaurant_outlined, 'nav_lunches'),

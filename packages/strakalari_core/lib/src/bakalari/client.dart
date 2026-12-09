@@ -19,6 +19,7 @@ import 'session_store.dart';
 import 'timetable.dart';
 import 'data.dart';
 import 'excuse.dart';
+import 'events.dart';
 import 'komens.dart';
 
 export 'common.dart' show parseTimetableDetail, weekOffsets;
@@ -336,7 +337,7 @@ abstract class BakalariClientBase {
 /// Bakaláři web session: login and requests; data fetching and the
 /// excuse form live in the mixins below.
 class BakalariClient extends BakalariClientBase
-    with TimetableMixin, DataMixin, ExcuseFormMixin, KomensMixin {
+    with TimetableMixin, DataMixin, ExcuseFormMixin, KomensMixin, EventsMixin {
   BakalariClient(super.configData,
       {super.logger,
       super.transport,

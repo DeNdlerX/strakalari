@@ -389,6 +389,7 @@ extension PlannerLogic on AppState {
       states,
       timetable: timetable(),
       stableBaseline: baseline,
+      events: schoolEventsFromCache(data['school_events']),
       holidays: dates,
       planned: plannedSkips,
       today: today,

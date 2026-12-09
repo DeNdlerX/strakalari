@@ -162,6 +162,7 @@ extension _SettingsAppSections on SettingsView {
     'today': Icons.home_outlined,
     'timetable': Icons.calendar_month_outlined,
     'komens': Icons.mail_outline,
+    'events': Icons.event_note_outlined,
     'absences': Icons.event_busy_outlined,
     'marks': Icons.grade_outlined,
     'lunches': Icons.restaurant_outlined,

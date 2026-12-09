@@ -69,6 +69,7 @@ void main() {
     test('More lists every other screen, then Settings', () {
       expect(moreRoutesFor(['today', 'komens']), [
         'timetable',
+        'events',
         'absences',
         'marks',
         'lunches',
@@ -80,6 +81,7 @@ void main() {
       expect(page.visibleEntries().map((e) => e.$1).toList(), [
         'today',
         'timetable',
+        'events',
         'absences',
         'marks',
         'lunches',

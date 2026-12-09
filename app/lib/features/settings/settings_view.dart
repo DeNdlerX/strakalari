@@ -40,6 +40,8 @@ const List<String> kNotificationEvents = [
   'new_quarterly_mark',
   'new_absence',
   'timetable_change',
+  'new_message',
+  'new_event',
   'update_available',
 ];
 

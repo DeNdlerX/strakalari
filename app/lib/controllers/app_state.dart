@@ -272,6 +272,8 @@ StatusInputs buildStatusInputsFrom(
     lastUpdated: demo ? null : updated,
     lastChecked: demo ? null : checked,
     freeDays: _lunchFreeDaysFromConfig(cfg.data),
+    schoolEvents:
+        demo ? const [] : schoolEventsFromCache(cacheData['school_events']),
     accountLabel: accountLabel,
   );
 }
@@ -298,6 +300,8 @@ void syncAndroidFrom(ConfigManager cfg, Map<String, Object?> cacheData) {
       tt,
       config: cfgCopy,
       stableBaseline: baseline,
+      schoolEvents:
+          demo ? null : schoolEventsFromCache(cacheData['school_events']),
       stableComplete: _stableCompleteFromCache(cacheData),
     );
     final menu = <String, Object?>{
@@ -501,6 +505,7 @@ class AppState {
         config: cfgData,
         now: now,
         stableBaseline: _stableBaselineFromCache(cacheData),
+        schoolEvents: schoolEventsFromCache(cacheData['school_events']),
       )?.alarmDt;
     } catch (_) {
       return null;
@@ -1167,12 +1172,27 @@ class AppState {
   /// Disposes [komensScreen] when an account switches or credentials change.
   void Function()? komensDispose;
 
+  /// What a notification tap asks the Komens screen to open (`message`,
+  /// `post` or `tab` of its route's query); the screen takes it.
+  Map<String, String>? komensLaunch;
+
+  /// The Plán akcí screen's state (its controller), kept like [komensScreen].
+  Object? eventsScreen;
+
+  /// Disposes [eventsScreen].
+  void Function()? eventsDispose;
+
+  /// Drops the Komens and Plán akcí screens (another account or login).
   void _clearKomensScreen() {
     final dispose = komensDispose;
     komensScreen = null;
     komensCloseDetail = null;
     komensDispose = null;
     dispose?.call();
+    final disposeEvents = eventsDispose;
+    eventsScreen = null;
+    eventsDispose = null;
+    disposeEvents?.call();
   }
 
   // -- planner UI memory ------------------------------------------------------
@@ -1749,6 +1769,7 @@ class AppState {
         config: Map<String, Object?>.of(config.data),
         now: now,
         stableBaseline: stableBaseline(),
+        schoolEvents: demoMode ? null : schoolEventsFromCache(data['school_events']),
       );
     } catch (_) {
       return null;
@@ -1768,6 +1789,7 @@ class AppState {
         config: Map<String, Object?>.of(config.data),
         now: now,
         stableBaseline: stableBaseline(),
+        schoolEvents: demoMode ? null : schoolEventsFromCache(data['school_events']),
       );
     } catch (_) {
       final cur = now ?? clock.now();
@@ -2179,6 +2201,13 @@ class AppState {
       pendingRoute = 'settings';
       _emit();
       return;
+    }
+    if (basePath == 'komens') {
+      final query = Uri.tryParse(rawRoute)?.queryParameters ?? const {};
+      komensLaunch = {
+        for (final key in const ['message', 'post', 'tab'])
+          if (query[key] case final value? when value.isNotEmpty) key: value,
+      };
     }
     pendingRoute = routeForLocation(rawRoute);
     _emit();

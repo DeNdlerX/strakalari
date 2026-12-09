@@ -950,6 +950,9 @@ extension ActivityLogic on AppState {
       for (final news in result.news) {
         _notifyForContext(ctx, news.$1, news.$2);
       }
+      for (final item in result.itemNews) {
+        _notifyForContext(ctx, item.event, item.text, route: item.route);
+      }
       if (result.lunchesCancelled > 0) {
         final cancelNotice = _formatAutoCancelNotice(result);
         if (cancelNotice.isNotEmpty) {
@@ -1168,7 +1171,8 @@ extension ActivityLogic on AppState {
   }
 
   void _notifyForContext(
-      _AccountRefreshContext ctx, String event, String body) {
+      _AccountRefreshContext ctx, String event, String body,
+      {String? route}) {
     try {
       final prefs = ctx.configManager.get('notifications', {});
       final prefMap = prefs is Map ? prefs.cast<String, Object?>() : null;
@@ -1179,9 +1183,10 @@ extension ActivityLogic on AppState {
           prefs: prefMap,
           accountId: ctx.accountId,
           accountLabel: ctx.accountLabel.isNotEmpty ? ctx.accountLabel : null,
+          route: route,
         );
       } else {
-        notify(event, body, prefMap);
+        notify(event, body, prefMap, route);
       }
     } catch (_) {
       // Notifications are optional.

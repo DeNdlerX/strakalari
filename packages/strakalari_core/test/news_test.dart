@@ -4,6 +4,8 @@
 // (phase 4) and is ported with it.
 import 'package:test/test.dart';
 
+import 'package:strakalari_core/src/bakalari/events.dart';
+import 'package:strakalari_core/src/bakalari/komens.dart';
 import 'package:strakalari_core/src/i18n.dart';
 import 'package:strakalari_core/src/news.dart';
 
@@ -212,6 +214,73 @@ void main() {
         'Změna v rozvrhu: M 5. 10., 1. hodina: odpadá',
       );
       expect(news, isNot(contains('new_absence')));
+    });
+  });
+
+  group('findItemNews', () {
+    Map<String, Object?> msg(String id, {bool read = false}) =>
+        KomensMessage(
+          id: id,
+          kind: 'OBECNA',
+          sender: 'Mgr. Eva Testová',
+          title: 'Zpráva $id',
+          preview: '',
+          sent: null,
+          read: read,
+          needsConfirmation: false,
+          hasAttachments: false,
+        ).toCache();
+    Map<String, Object?> post(String id) => NoticeboardPost(
+          id: id,
+          title: 'Oznámení $id',
+          sender: '',
+          date: '',
+          text: '',
+          attachments: const [],
+          read: false,
+        ).toCache();
+    Map<String, Object?> ev(String id, DateTime day,
+            {SchoolEventKind kind = SchoolEventKind.event}) =>
+        SchoolEvent(id: id, kind: kind, name: 'Akce $id', start: day, end: day)
+            .toCache();
+
+    test('firstSyncReportsNothing', () {
+      expect(findItemNews({}, {'komens_inbox': [msg('1')]}, today), isEmpty);
+    });
+
+    test('newUnreadItemsOpenThemselves', () {
+      final news = findItemNews(
+        {'komens_inbox': [msg('1')], 'noticeboard': [], 'school_events': []},
+        {
+          'komens_inbox': [msg('3', read: true), msg('2'), msg('1')],
+          'noticeboard': [post('9')],
+          'school_events': [
+            ev('5', DateTime(2099, 10, 2)),
+            ev('6', DateTime(2099, 9, 1)),
+            ev('7', DateTime(2099, 10, 3), kind: SchoolEventKind.schoolHoliday),
+          ],
+        },
+        today,
+      );
+      expect([for (final n in news) (n.event, n.text, n.route)], [
+        (
+          'new_message',
+          'Nová zpráva: Zpráva 2 (Mgr. Eva Testová)',
+          'komens?message=2'
+        ),
+        ('new_message', 'Nástěnka: Oznámení 9', 'komens?post=9'),
+        ('new_event', 'Nová akce: Akce 5 2. 10.', 'events'),
+      ]);
+    });
+
+    test('manyMakeOneOpeningTheList', () {
+      final news = findItemNews(
+        {'komens_inbox': []},
+        {'komens_inbox': [for (var i = 1; i <= 4; i++) msg('$i')]},
+        today,
+      );
+      expect(news.single.route, 'komens?tab=inbox');
+      expect(news.single.text, startsWith('Nové zprávy: Zpráva 1'));
     });
   });
 }

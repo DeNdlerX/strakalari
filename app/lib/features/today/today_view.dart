@@ -313,6 +313,15 @@ class TodayView extends StatelessWidget {
               summary,
               style: TextStyle(color: t.muted, fontSize: t.fsSmall),
             ),
+            if (dayTasks.any((task) => task.event.isNotEmpty)) ...[
+              const SizedBox(height: 6),
+              _notCountedTag(
+                {
+                  for (final task in dayTasks)
+                    if (task.event.isNotEmpty) task.event,
+                }.join(', '),
+              ),
+            ],
             const SizedBox(height: 6),
             _pickerWithActions(_templatePicker(context, pickKey, options), [
               ElevatedButton(onPressed: sendDay, child: Text(sendLabel)),
@@ -434,6 +443,10 @@ class TodayView extends StatelessWidget {
                           task.detail,
                           style: TextStyle(color: t.muted, fontSize: t.fsSmall),
                         ),
+                      if (task.event.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        _notCountedTag(task.event),
+                      ],
                     ],
                   ),
                 ),
@@ -799,6 +812,21 @@ class TodayView extends StatelessWidget {
 
   Widget _statusChip(String label, {String kind = 'info'}) =>
       w.Badge(text: label, tok: tokens, kind: kind);
+
+  /// Marks an absence from the student's own event without their class,
+  /// which the school should book as "nezapočtená absence".
+  Widget _notCountedTag(String events) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      _statusChip(Strings.get('excuse_not_counted'), kind: 'ok'),
+      Text(
+        events,
+        style: TextStyle(color: tokens.muted, fontSize: tokens.fsSmall),
+      ),
+    ],
+  );
 
   Widget _headerRow(String title, String updated) =>
       w.HeaderRow(heading: title, updated: updated, tok: tokens);

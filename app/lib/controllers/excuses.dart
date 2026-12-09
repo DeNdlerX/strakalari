@@ -74,9 +74,24 @@ extension ExcuseTasksLogic on AppState {
     final override = allExcuseTasksOverride;
     if (override != null) return override();
     if (demoMode) return [];
+    final tt = timetable();
+    // Lessons the student missed on an event without their class: the
+    // school should book them as "nezapočtená absence".
+    final events = schoolEventsFromCache(data['school_events']);
+    final slots = events.isEmpty
+        ? const <int, PeriodSlot>{}
+        : periodSlots(indexDays({for (final e in tt.entries) e.key: e.value}));
+    String eventOf(DateTime? day, int? period) {
+      if (day == null || events.isEmpty) return '';
+      final slot = period == null ? null : slots[period];
+      return notCountedEvent(events, day,
+                  period: period, start: slot?.start, end: slot?.end)
+              ?.name ??
+          '';
+    }
+
     return [
-      for (final t
-          in excuseTasksFromLessons(lessonsFromTimetable(timetable())))
+      for (final t in excuseTasksFromLessons(lessonsFromTimetable(tt)))
         {
           'key': t.key,
           'kind': t.kind,
@@ -85,6 +100,9 @@ extension ExcuseTasksLogic on AppState {
           'date': t.date == null ? '' : fmtIso(t.date!),
           'period': t.period,
           'status': 'pending',
+          if (eventOf(t.date, t.period) case final event
+              when event.isNotEmpty)
+            'event': event,
         },
     ];
   }

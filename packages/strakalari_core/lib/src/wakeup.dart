@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:clock/clock.dart';
 
+import 'bakalari/events.dart' show SchoolEvent;
 import 'i18n.dart';
 import 'models.dart';
 import 'planning/planned_skips.dart';
@@ -383,7 +384,8 @@ bool plannedOff(DateTime day, int? period, List<Map<String, Object?>> planned) {
 }
 
 /// Each day's alarm, from what all of them share: the minutes, the school
-/// calendar, the planned absences and the timetable (read once).
+/// calendar, the planned absences, the student's own school events and the
+/// timetable (read once).
 class DayAlarms {
   final int minutes;
   final Set<DateTime> freeDays;
@@ -391,12 +393,15 @@ class DayAlarms {
   final Map<DateTime, List<Map<String, Object?>>> days;
   final Map<int, PeriodSlot> slots;
   final Map<(int, int), Object?>? stableBaseline;
+  final List<SchoolEvent> events;
 
   DayAlarms(
     Map<String, Object?>? timetable,
     Map<String, Object?> cfg, [
     this.stableBaseline,
-  ]) : minutes = clampWakeupMinutes(cfg['wakeup_minutes_before']),
+    Iterable<SchoolEvent>? events,
+  ]) : events = [...?events],
+       minutes = clampWakeupMinutes(cfg['wakeup_minutes_before']),
        freeDays = _freeDaysOf(cfg),
        planned = loadPlannedSkips(cfg),
        days = indexDays(timetable),
@@ -412,17 +417,15 @@ class DayAlarms {
   }
 
   /// [day]'s alarm whether or not it is skipped or past; null on a
-  /// free day or a day without an attended lesson.
+  /// free day, a day without an attended lesson or a day the student's
+  /// events take whole.
   WakeupAlarm? alarm(DateTime day) {
     final dayOnly = DateTime(day.year, day.month, day.day);
     if (freeDays.contains(dayOnly)) return null;
-    final first = firstLesson(
-      lessonsFor(days, dayOnly, stableBaseline),
-      dayOnly,
-      planned,
-      slots,
-    );
-    if (first == null) return null;
+    if (events.any((e) => e.takesDay(dayOnly))) return null;
+    final lessons = lessonsFor(days, dayOnly, stableBaseline);
+    final first = firstLesson(lessons, dayOnly, planned, slots);
+    if (first == null || _eventsTakeAll(lessons, dayOnly)) return null;
     final lessonDt = DateTime(
       dayOnly.year,
       dayOnly.month,
@@ -441,27 +444,45 @@ class DayAlarms {
       minutesBefore: minutes,
     );
   }
+
+  /// Whether the student's events take every lesson of [day] they would
+  /// attend (a trip from the first lesson to the last).
+  bool _eventsTakeAll(List<Map<String, Object?>> lessons, DateTime day) {
+    if (events.isEmpty) return false;
+    for (final raw in lessons) {
+      if (isCancelledLesson(raw, day)) continue;
+      final period = periodOf(raw, day);
+      if (plannedOff(day, period, planned)) continue;
+      final clock = clockOf(raw, day, period, slots);
+      final taken = events.any((e) => e.takesLesson(day,
+          period: period, start: clock?.$1, end: clock?.$2));
+      if (!taken) return false;
+    }
+    return true;
+  }
 }
 
 /// The wake-up alarms from [now] up to [horizonDays] ahead, earliest first.
 ///
 /// One per school day, ``wakeup_minutes_before`` ahead of the first lesson
 /// actually attended: cancelled lessons and planned absences don't count,
-/// free days (school calendar) and ``wakeup_skip_dates`` get none. Past
-/// the cached weeks the stable timetable stands in. Alarms already past
-/// are left out; empty while the alarm is off.
+/// free days (school calendar), days the student's [schoolEvents] take
+/// whole and ``wakeup_skip_dates`` get none. Past the cached weeks the
+/// stable timetable stands in. Alarms already past are left out; empty
+/// while the alarm is off.
 List<WakeupAlarm> upcomingWakeupAlarms(
   Map<String, Object?>? timetable, {
   Map<String, Object?>? config,
   DateTime? now,
   Map<(int, int), Object?>? stableBaseline,
+  Iterable<SchoolEvent>? schoolEvents,
   int horizonDays = alarmHorizonDays,
 }) {
   final cfg = config ?? {};
   if (!_truthy(cfg['wakeup_enabled'])) return [];
   now = now ?? clock.now();
   final skipped = skippedDays(cfg);
-  final planner = DayAlarms(timetable, cfg, stableBaseline);
+  final planner = DayAlarms(timetable, cfg, stableBaseline, schoolEvents);
   final alarms = <WakeupAlarm>[];
   final today = DateTime(now.year, now.month, now.day);
   for (var ahead = 0; ahead <= (horizonDays < 0 ? 0 : horizonDays); ahead++) {
@@ -485,10 +506,11 @@ List<(DateTime, WakeupAlarm?)> upcomingSkippedDays(
   Map<String, Object?>? config,
   DateTime? now,
   Map<(int, int), Object?>? stableBaseline,
+  Iterable<SchoolEvent>? schoolEvents,
 }) {
   final cfg = config ?? {};
   now = now ?? clock.now();
-  final planner = DayAlarms(timetable, cfg, stableBaseline);
+  final planner = DayAlarms(timetable, cfg, stableBaseline, schoolEvents);
   final today = DateTime(now.year, now.month, now.day);
   final out = <(DateTime, WakeupAlarm?)>[];
   final skipped = skippedDays(cfg).toList()..sort();
@@ -509,12 +531,14 @@ WakeupAlarm? nextWakeupAlarm(
   Map<String, Object?>? config,
   DateTime? now,
   Map<(int, int), Object?>? stableBaseline,
+  Iterable<SchoolEvent>? schoolEvents,
 }) {
   final alarms = upcomingWakeupAlarms(
     timetable,
     config: config,
     now: now,
     stableBaseline: stableBaseline,
+    schoolEvents: schoolEvents,
   );
   return alarms.isEmpty ? null : alarms.first;
 }
@@ -1094,6 +1118,7 @@ void syncAndroid(
   Map<String, Object?>? timetable, {
   Map<String, Object?>? config,
   Map<(int, int), Object?>? stableBaseline,
+  Iterable<SchoolEvent>? schoolEvents,
   bool stableComplete = false,
   DateTime? now,
 }) {
@@ -1131,6 +1156,7 @@ void syncAndroid(
       config: config,
       now: now,
       stableBaseline: stableBaseline,
+      schoolEvents: schoolEvents,
     );
     final queue = jsonEncode(alarmQueue(alarms, lang: lang));
     if (_sent['alarms'] != lang + queue &&

@@ -30,7 +30,17 @@ const int komensPageSize = 50;
 
 class KomensController extends ChangeNotifier {
   final KomensSource source;
-  KomensController(this.source);
+
+  /// [cachedPosts] and [cachedMessages] (the refresh's copies) show until
+  /// the lists load.
+  KomensController(this.source,
+      {List<core.NoticeboardPost>? cachedPosts,
+      List<core.KomensMessage>? cachedMessages})
+      : posts = cachedPosts,
+        messages = cachedMessages;
+
+  bool _postsLoaded = false;
+  bool _messagesLoaded = false;
 
   KomensTab tab = KomensTab.board;
 
@@ -88,11 +98,50 @@ class KomensController extends ChangeNotifier {
   /// Loads the current tab's list when it has not been loaded yet.
   Future<void> ensureLoaded() async {
     if (tab == KomensTab.board) {
-      if (posts == null && !postsLoading && postsError.isEmpty) {
+      if (!_postsLoaded && !postsLoading && postsError.isEmpty) {
         await loadBoard();
       }
-    } else if (messages == null && !messagesLoading && messagesError.isEmpty) {
+    } else if (!_messagesLoaded &&
+        !messagesLoading &&
+        messagesError.isEmpty) {
       await loadInbox();
+    }
+  }
+
+  /// Opens what a notification named: a message, a post or the inbox.
+  Future<void> openLaunched(Map<String, String> launch) async {
+    final messageId = launch['message'];
+    final postId = launch['post'];
+    if (messageId != null) {
+      tab = KomensTab.inbox;
+      await openInboxMessage(
+          messages?.where((m) => m.id == messageId).firstOrNull ??
+              core.KomensMessage(
+                id: messageId,
+                kind: '',
+                sender: '',
+                title: '',
+                preview: '',
+                sent: null,
+                read: false,
+                needsConfirmation: false,
+                hasAttachments: false,
+              ));
+    } else if (postId != null) {
+      tab = KomensTab.board;
+      await openBoardPost(posts?.where((p) => p.id == postId).firstOrNull ??
+          core.NoticeboardPost(
+            id: postId,
+            title: '',
+            sender: '',
+            date: '',
+            text: '',
+            attachments: const [],
+            read: false,
+          ));
+    } else if (launch['tab'] == 'inbox') {
+      if (detailOpen) closeDetail();
+      await selectTab(KomensTab.inbox);
     }
   }
 
@@ -119,6 +168,7 @@ class KomensController extends ChangeNotifier {
       } else {
         posts = folder.posts;
         postsHasMore = folder.hasMore;
+        _postsLoaded = true;
       }
     } catch (e) {
       postsError = Strings.get('komens_load_failed');
@@ -143,6 +193,7 @@ class KomensController extends ChangeNotifier {
         inboxLimit = requestedLimit;
         messages = folder.messages;
         messagesHasMore = folder.hasMore;
+        _messagesLoaded = true;
       }
     } catch (e) {
       messagesError = Strings.get('komens_load_failed');
@@ -158,6 +209,7 @@ class KomensController extends ChangeNotifier {
     period = next;
     inboxLimit = komensPageSize;
     messages = null;
+    _messagesLoaded = false;
     messagesHasMore = false;
     await loadInbox();
   }

@@ -8,6 +8,7 @@ import '../controllers/app_state.dart';
 import '../features/absences/absences_live.dart';
 import '../features/absences/limits_page.dart';
 import '../features/activity/activity_live.dart';
+import '../features/events/events_live.dart';
 import '../features/komens/komens_live.dart';
 import '../features/lunches/lunches_live.dart';
 import '../features/marks/marks_live.dart';
@@ -20,11 +21,12 @@ import '../features/wizard/wizard_live.dart';
 import '../shell/scaffold.dart';
 import '../widgets/account_switcher.dart';
 
-/// The eight rail routes, in rail order.
+/// The nine rail routes, in rail order.
 const List<String> shellRoutes = [
   'today',
   'timetable',
   'komens',
+  'events',
   'absences',
   'marks',
   'lunches',
@@ -44,6 +46,7 @@ const List<String> narrowTabs = [
 /// Narrow-layout screens accessed from the More page, default layout.
 const List<String> moreRoutes = [
   'komens',
+  'events',
   'absences',
   'activity',
   'settings',
@@ -55,6 +58,7 @@ const List<String> barChoices = [
   'today',
   'timetable',
   'komens',
+  'events',
   'absences',
   'marks',
   'lunches',
@@ -140,6 +144,7 @@ GoRoute _route(String name) => GoRoute(
           'today' => LiveTodayView(narrow: narrow),
           'timetable' => LiveTimetableView(narrow: narrow),
           'komens' => LiveKomensView(narrow: narrow),
+          'events' => LiveEventsView(narrow: narrow),
           'absences' => LiveAbsencesView(narrow: narrow),
           'marks' => LiveMarksView(narrow: narrow),
           'lunches' => LiveLunchesView(narrow: narrow),

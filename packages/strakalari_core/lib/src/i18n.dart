@@ -207,6 +207,14 @@ const Map<String, Map<String, String>> messages = {
     'en': 'Left early: {items}'
   },
   'news_more': {'cs': 'a další ({n})', 'en': 'and {n} more'},
+  'news_message': {'cs': 'Nová zpráva: {items}', 'en': 'New message: {items}'},
+  'news_messages': {
+    'cs': 'Nové zprávy: {items}',
+    'en': 'New messages: {items}'
+  },
+  'news_post': {'cs': 'Nástěnka: {items}', 'en': 'Noticeboard: {items}'},
+  'news_event': {'cs': 'Nová akce: {items}', 'en': 'New event: {items}'},
+  'news_events': {'cs': 'Nové akce: {items}', 'en': 'New events: {items}'},
   'news_cancelled': {'cs': 'odpadá', 'en': 'cancelled'},
   'news_added': {'cs': 'hodina navíc', 'en': 'extra lesson'},
   'news_room': {'cs': 'učebna {room}', 'en': 'room {room}'},

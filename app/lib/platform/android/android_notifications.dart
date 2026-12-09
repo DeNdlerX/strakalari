@@ -22,6 +22,8 @@ const Map<String, String> notificationEventRoutes = {
   'new_quarterly_mark': 'marks',
   'new_absence': 'absences',
   'timetable_change': 'timetable',
+  'new_message': 'komens',
+  'new_event': 'events',
   'update_available': 'activity',
 };
 

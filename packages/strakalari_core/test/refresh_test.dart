@@ -182,6 +182,10 @@ class FakeApp implements RefreshApp {
   @override
   List<Map<String, Object?>>? get substitutionsOrNull => null;
   @override
+  List<Map<String, Object?>>? schoolEventsOrNull;
+  @override
+  Map<String, List<Map<String, Object?>>> komensCaches = {};
+  @override
   DateTime? get sentExcusesFrom => null;
   @override
   Map<Object, Object?> get stableBaseline => {};
@@ -307,6 +311,10 @@ class GateApp implements RefreshApp {
   @override
   List<Map<String, Object?>>? get substitutionsOrNull => null;
   @override
+  List<Map<String, Object?>>? get schoolEventsOrNull => null;
+  @override
+  Map<String, List<Map<String, Object?>>> get komensCaches => const {};
+  @override
   DateTime? get sentExcusesFrom => null;
   @override
   Map<Object, Object?> get stableBaseline => {};
@@ -413,6 +421,10 @@ class LowBalanceApp implements RefreshApp {
   String get gradesError => '';
   @override
   List<Map<String, Object?>>? get substitutionsOrNull => null;
+  @override
+  List<Map<String, Object?>>? get schoolEventsOrNull => null;
+  @override
+  Map<String, List<Map<String, Object?>>> get komensCaches => const {};
   @override
   DateTime? get sentExcusesFrom => null;
   @override
@@ -689,7 +701,53 @@ void main() {
       });
     });
 
-    test('menuRefreshCachesTheSoups', () async {
+    test('schoolEventsAreCachedAndKeptWhenTheyFail', () async {
+      final events = [
+        {
+          'id': '7',
+          'kind': 2,
+          'name': 'Exkurze',
+          'start': '2026-12-09T00:00:00.000',
+          'end': '2026-12-09T00:00:00.000',
+          'all_day': true,
+          'whole_class': true,
+        },
+      ];
+      final app = FakeApp([])..schoolEventsOrNull = events;
+      expect((await runRefresh(app, refreshConfig())).ok, isTrue);
+      expect(loadDataCache()['school_events'], events);
+      app.schoolEventsOrNull = null;
+      expect((await runRefresh(app, refreshConfig())).ok, isTrue);
+      expect(loadDataCache()['school_events'], events);
+    });
+
+    test('komensIsCachedAndNewMessagesAreReported', () async {
+      Map<String, Object?> message(String id) => {
+            'id': id,
+            'kind': 'OBECNA',
+            'sender': 'Mgr. Eva Testová',
+            'title': 'Zpráva $id',
+            'preview': '',
+            'read': false,
+          };
+      final app = FakeApp([])
+        ..komensCaches = {
+          'komens_inbox': [message('1')],
+          'noticeboard': [],
+        };
+      final first = await runRefresh(app, refreshConfig());
+      expect(first.itemNews, isEmpty);
+      expect(loadDataCache()['komens_inbox'], [message('1')]);
+      app.komensCaches = {
+        'komens_inbox': [message('2'), message('1')],
+      };
+      final second = await runRefresh(app, refreshConfig());
+      expect(second.itemNews.map((n) => n.route), ['komens?message=2']);
+      // A list that failed to load keeps the cached one.
+      expect(loadDataCache()['noticeboard'], isEmpty);
+    });
+
+        test('menuRefreshCachesTheSoups', () async {
       final app = FakeApp([])..soupDict = {futureDay: 'Boršč(01 )'};
       final result = await runRefresh(app, refreshConfig());
       expect(result.ok, isTrue);
@@ -1120,7 +1178,12 @@ void main() {
           () => runRefresh(app, app.configData, scope: 'bakalari'));
 
       expect(result.bakalariFetched, isTrue);
-      expect(server.calls('GET', '/next/komens.aspx'), hasLength(1));
+      // The outbox (`l=o`); the received folder loads too.
+      expect(
+          server
+              .calls('GET', '/next/komens.aspx')
+              .where((r) => r.url.queryParameters['l'] == 'o'),
+          hasLength(1));
       expect(app.lastOutboxSyncOk, isFalse);
       expect(result.saved.containsKey(sentExcusesFromKey), isFalse);
       expect(result.saved.containsKey(outboxDetailsKey), isFalse);

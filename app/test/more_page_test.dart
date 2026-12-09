@@ -10,12 +10,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('MorePage Entries & Routing', () {
-    test('desktopOrNonAndroidHasFourEntries', () {
+    test('desktopOrNonAndroidEntries', () {
       final page = MorePage(onOpen: (_) {}, isAndroid: false);
       final items = page.visibleEntries();
-      expect(items.length, 4);
+      expect(items.length, 5);
       expect(items.map((e) => e.$1).toList(), [
         'komens',
+        'events',
         'absences',
         'activity',
         'settings',
@@ -25,17 +26,18 @@ void main() {
     test('androidInsertsAlarmEntryBeforeSettings', () {
       final page = MorePage(onOpen: (_) {}, isAndroid: true);
       final items = page.visibleEntries();
-      expect(items.length, 5);
+      expect(items.length, 6);
       expect(items.map((e) => e.$1).toList(), [
         'komens',
+        'events',
         'absences',
         'activity',
         'alarm',
         'settings',
       ]);
-      expect(items[3].$1, 'alarm');
-      expect(items[3].$2, Icons.alarm);
-      expect(items[3].$3, 'sec_alarm');
+      expect(items[4].$1, 'alarm');
+      expect(items[4].$2, Icons.alarm);
+      expect(items[4].$3, 'sec_alarm');
     });
 
     test('openMoreRouteAlarmOpensSettingsInAlarmSection', () {

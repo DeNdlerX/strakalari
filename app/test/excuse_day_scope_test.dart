@@ -279,4 +279,51 @@ void main() {
       expect(calls, [('2026-09-18', false), ('2026-09-18', true)]);
     });
   });
+
+  group('notCountedEvents', () {
+    Map<String, Object?> event(String name, int from, int to,
+            {bool wholeClass = false}) =>
+        {
+          'kind': 2,
+          'name': name,
+          'start': '2026-09-18T00:00:00.000',
+          'end': '2026-09-18T00:00:00.000',
+          'from_lesson': '$from',
+          'to_lesson': '$to',
+          'whole_class': wholeClass,
+        };
+    AppState eventState() => dayState(
+        [_lesson(1, 'M'), _lesson(2, 'F'), _lesson(3, 'C')])
+      ..data['school_events'] = [
+        event('Beseda', 1, 1, wholeClass: true),
+        event('Turnaj', 2, 3),
+      ];
+
+    test('lessonsOnTheStudentsOwnEventAreTagged', () {
+      final tasks = inSept(() => eventState().excuseTasks());
+      expect({for (final t in tasks) t['period']: t['event']},
+          {1: null, 2: 'Turnaj', 3: 'Turnaj'});
+    });
+
+    testWidgets('cardsShowTheTag', (tester) async {
+      await inSept(() async {
+        tester.view.physicalSize = const Size(1280, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        final c = todayControllerFor(eventState());
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: TodayView(controller: c, tokens: AppTokens.dark()),
+          ),
+        ));
+        await tester.pump();
+        // The day card names the event once.
+        expect(find.text(Strings.get('excuse_not_counted')), findsOneWidget);
+        expect(find.text('Turnaj'), findsOneWidget);
+      });
+    });
+  });
 }

@@ -214,7 +214,15 @@ class _LiveKomensViewState extends ConsumerState<LiveKomensView> {
       if (!identical(kept, _controller)) _attach(s, kept);
       return kept;
     }
-    final c = KomensController(LiveKomensSource(s));
+    final c = KomensController(
+      LiveKomensSource(s),
+      cachedPosts: s.data['noticeboard'] == null
+          ? null
+          : core.noticeboardFromCache(s.data['noticeboard']),
+      cachedMessages: s.data['komens_inbox'] == null
+          ? null
+          : core.komensMessagesFromCache(s.data['komens_inbox']),
+    );
     s.komensScreen = c;
     s.komensDispose = c.dispose;
     _attach(s, c);
@@ -295,8 +303,15 @@ class _LiveKomensViewState extends ConsumerState<LiveKomensView> {
         ],
       );
     }
+    final controller = _controllerFor(s);
+    final launch = s.komensLaunch;
+    if (launch != null) {
+      s.komensLaunch = null;
+      // Not in this build: opening notifies its listeners.
+      Future.microtask(() => controller.openLaunched(launch));
+    }
     return KomensView(
-      controller: _controllerFor(s),
+      controller: controller,
       tokens: tok,
       narrow: widget.narrow,
       onOpenUrl: (url) => openUrl(url),

@@ -47,7 +47,7 @@ import '../lunches/lunch_auto.dart'
         updateCancelHandledDays,
         updateHandledDays;
 import '../storage/helpers.dart';
-import '../news.dart' show findNews;
+import '../news.dart' show ItemNews, findItemNews, findNews;
 import '../planning/planned_skips.dart'
     show plannedLunchDays, wholePlannedLunchDays;
 import '../planning/planner.dart' show schoolYearTerms;
@@ -162,6 +162,10 @@ class RefreshResult {
   /// (notification event, message) for new marks, absences and timetable
   /// changes since the previous refresh.
   List<(String, String)> news;
+
+  /// New Komens messages and posts and the student's new events, each
+  /// with the screen its notification opens.
+  List<ItemNews> itemNews = [];
 
   /// True for a `quick` tick that loaded a week, loaded grades, read the
   /// outbox, brought news, ordered/cancelled lunches, or encountered an error
@@ -380,7 +384,10 @@ Future<RefreshResult> runRefresh(
   }
   if (result.bakalariFetched) {
     // Before the save below: the cache still holds the previous state.
-    result.news = _findNews(fresh, started, effectiveDataDir);
+    final (news, itemNews) = _findNews(fresh, started, effectiveDataDir);
+    result
+      ..news = news
+      ..itemNews = itemNews;
   }
   if (effectiveScope == 'quick') {
     if (result.news.isNotEmpty ||
@@ -409,16 +416,20 @@ Future<RefreshResult> runRefresh(
 }
 
 /// What this run brought since the cached state. Never raises.
-List<(String, String)> _findNews(
+(List<(String, String)>, List<ItemNews>) _findNews(
     Map<String, Object?> fresh, DateTime started, String? dataDir) {
   try {
     final today =
         DateTime(started.year, started.month, started.day);
-    return findNewsHook(loadDataCache(dataDir: dataDir), fresh, today);
+    final previous = loadDataCache(dataDir: dataDir);
+    return (
+      findNewsHook(previous, fresh, today),
+      findItemNews(previous, fresh, today),
+    );
   } on Object catch (exc) {
     // News must never fail a refresh.
     print('Warning: could not compare with the previous data: $exc');
-    return <(String, String)>[];
+    return (<(String, String)>[], <ItemNews>[]);
   }
 }
 
@@ -600,6 +611,11 @@ Map<String, Object?> _bakalariPayload(
   if (details.isNotEmpty) {
     payload['absence_details'] = Map<String, Object?>.of(details);
   }
+  final events = app.schoolEventsOrNull;
+  if (events != null) {
+    payload['school_events'] = events;
+  }
+  payload.addAll(app.komensCaches);
   if (fetchedSubjects) {
     final directory = app.subjectDirectory;
     if (directory.isNotEmpty) {

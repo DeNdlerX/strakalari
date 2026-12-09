@@ -87,6 +87,21 @@ void main() {
       expect(() => notify('no_such_event', 'x'), throwsArgumentError);
     });
 
+    test('aGivenRouteOpensTheItemAlsoPerAccount', () {
+      final calls = <String>[];
+      final routes = <String?>[];
+      notifierBackend = _FakeBackend(calls, routes);
+      notify('new_message', 'x', {}, 'komens?message=2');
+      notifyForAccount('new_message', 'x',
+          accountId: 'a1', route: 'komens?message=2');
+      notifyForAccount('new_event', 'x', accountId: 'a1');
+      expect(routes, [
+        'komens?message=2',
+        'komens?message=2&account=a1',
+        'events?account=a1',
+      ]);
+    });
+
     test('disabledEventNeverTouchesTheBackend', () {
       final calls = <String>[];
       notifierBackend = _FakeBackend(calls);

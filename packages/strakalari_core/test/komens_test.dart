@@ -226,6 +226,39 @@ void main() {
     });
   });
 
+  group('cache', () {
+    test('roundTrips', () {
+      final m = KomensMessage(
+        id: '5',
+        kind: 'OBECNA',
+        sender: 'Mgr. Eva Testová',
+        title: 'Exkurze',
+        preview: 'Sraz v 8:00',
+        sent: DateTime(2026, 12, 9, 10, 30),
+        read: false,
+        needsConfirmation: true,
+        hasAttachments: true,
+      );
+      final back = komensMessagesFromCache(
+          jsonDecode(jsonEncode([m.toCache(), 'broken', {'id': ''}])));
+      expect(back.single.toCache(), m.toCache());
+      const p = NoticeboardPost(
+        id: '9',
+        title: 'Ples',
+        sender: 'Vedení',
+        date: '4. 12. 2026',
+        text: 'Vstupenky v kanceláři.',
+        attachments: [
+          KomensAttachment(id: 'f', name: 'a.pdf', sizeText: '1 KB', size: 900)
+        ],
+        read: true,
+      );
+      final post =
+          noticeboardFromCache(jsonDecode(jsonEncode([p.toCache()]))).single;
+      expect(post.toCache(), p.toCache());
+    });
+  });
+
   group('noticeboardAllBoard', () {
     test('readsTheAllTabAndScriptEscapes', () {
       expect(noticeboardAllBoard(noticeboardPage())?['nazev'], 'Vše');

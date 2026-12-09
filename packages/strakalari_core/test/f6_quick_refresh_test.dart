@@ -62,6 +62,13 @@ class _StravaCountingApp extends Strakalari {
   }
 }
 
+/// The outbox page loads (`l=o`); a full refresh also loads the received
+/// folder.
+List<FakeRequest> outboxGets(FakeBakalari server) => [
+      for (final r in server.calls('GET', '/next/komens.aspx'))
+        if (r.url.queryParameters['l'] == 'o') r,
+    ];
+
 void main() {
   late Directory tmp;
 
@@ -311,7 +318,7 @@ void main() {
         // Scope lock: NEVER calls excusePending in a quick tick!
         expect(app.excusePendingCalls, 0);
         // Outbox was read via 3-field cached callback (0 GET /next/komens.aspx!)
-        expect(server.calls('GET', '/next/komens.aspx'), isEmpty);
+        expect(outboxGets(server), isEmpty);
         expect(server.calls('POST', '/next/komens.aspx'), hasLength(1));
         // Web excuse was merged into local history!
         final (hist, _) = app.loadHistory();
@@ -599,7 +606,7 @@ void main() {
         await runRefresh(app, cfg, scope: 'all', scheduled: true, now: t2, dataDir: tmp.path);
       });
       expect(s2.calls('POST', '/Teaching/Subjects'), isEmpty);
-      expect(s2.calls('GET', '/next/komens.aspx'), isEmpty);
+      expect(outboxGets(s2), isEmpty);
       final s2Cal = s2.calls('POST', '/Timetable/GetContentData');
       expect(
         s2Cal.where((c) => (jsonDecode(utf8.decode(c.body)) as Map)['term'] == 'perm'),
@@ -1128,7 +1135,7 @@ void main() {
         );
         expect(res.ok, isTrue);
       });
-      final manualGetKomens = manualServer.calls('GET', '/next/komens.aspx');
+      final manualGetKomens = outboxGets(manualServer);
       expect(manualGetKomens, hasLength(1));
       expect(manualGetKomens.single.url.query, 's=rok&l=o');
 
@@ -1153,7 +1160,7 @@ void main() {
         );
         expect(res.ok, isTrue);
       });
-      expect(scheduledServer.calls('GET', '/next/komens.aspx'), isEmpty);
+      expect(outboxGets(scheduledServer), isEmpty);
       expect(
         scheduledServer.calls('POST', '/next/komens.aspx'),
         hasLength(1),

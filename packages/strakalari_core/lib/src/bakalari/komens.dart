@@ -7,6 +7,10 @@
 // page sends a separate request for that, and so does
 // [KomensMixin.markKomensRead]. A noticeboard post is marked read by
 // opening it ([KomensMixin.openNoticeboardPost]), as on the web.
+//
+// Full refreshes keep the newest messages and posts in the data cache
+// (`komens_inbox`, `noticeboard`): the screen shows them at once and
+// the refresh tells new ones from them.
 import 'dart:convert';
 
 import '../automation/cancel.dart';
@@ -67,7 +71,44 @@ class KomensMessage {
     required this.needsConfirmation,
     required this.hasAttachments,
   });
+
+  /// This row in the data cache's form.
+  Map<String, Object?> toCache() => {
+        'id': id,
+        'kind': kind,
+        'sender': sender,
+        'title': title,
+        'preview': preview,
+        'sent': sent?.toIso8601String(),
+        'read': read,
+        'needs_confirmation': needsConfirmation,
+        'has_attachments': hasAttachments,
+      };
+
+  /// A row from [toCache]'s form; null when broken.
+  static KomensMessage? fromCache(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}';
+    if (id.isEmpty) return null;
+    return KomensMessage(
+      id: id,
+      kind: '${raw['kind'] ?? ''}',
+      sender: '${raw['sender'] ?? ''}',
+      title: '${raw['title'] ?? ''}',
+      preview: '${raw['preview'] ?? ''}',
+      sent: DateTime.tryParse('${raw['sent'] ?? ''}'),
+      read: raw['read'] == true,
+      needsConfirmation: raw['needs_confirmation'] == true,
+      hasAttachments: raw['has_attachments'] == true,
+    );
+  }
 }
+
+/// The cached received messages (see [KomensMessage.toCache]).
+List<KomensMessage> komensMessagesFromCache(Object? raw) => [
+      if (raw is List)
+        for (final item in raw) ?KomensMessage.fromCache(item),
+    ];
 
 /// The rows of one folder read, newest first.
 class KomensFolder {
@@ -99,6 +140,21 @@ class KomensAttachment {
       required this.name,
       this.sizeText = '',
       this.size = 0});
+
+  Map<String, Object?> toCache() =>
+      {'id': id, 'name': name, 'size_text': sizeText, 'size': size};
+
+  static KomensAttachment? fromCache(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}';
+    if (id.isEmpty) return null;
+    return KomensAttachment(
+      id: id,
+      name: '${raw['name'] ?? ''}',
+      sizeText: '${raw['size_text'] ?? ''}',
+      size: raw['size'] is int ? raw['size'] as int : 0,
+    );
+  }
 }
 
 /// One message as `/Komens/GetMessageDataAsync` returns it.
@@ -289,7 +345,44 @@ class NoticeboardPost {
     required this.attachments,
     required this.read,
   });
+
+  /// This post in the data cache's form.
+  Map<String, Object?> toCache() => {
+        'id': id,
+        'title': title,
+        'sender': sender,
+        'date': date,
+        'text': text,
+        'attachments': [for (final f in attachments) f.toCache()],
+        'read': read,
+      };
+
+  /// A post from [toCache]'s form; null when broken.
+  static NoticeboardPost? fromCache(Object? raw) {
+    if (raw is! Map) return null;
+    final id = '${raw['id'] ?? ''}';
+    if (id.isEmpty) return null;
+    final files = raw['attachments'];
+    return NoticeboardPost(
+      id: id,
+      title: '${raw['title'] ?? ''}',
+      sender: '${raw['sender'] ?? ''}',
+      date: '${raw['date'] ?? ''}',
+      text: '${raw['text'] ?? ''}',
+      attachments: [
+        if (files is List)
+          for (final f in files) ?KomensAttachment.fromCache(f),
+      ],
+      read: raw['read'] == true,
+    );
+  }
 }
+
+/// The cached noticeboard posts (see [NoticeboardPost.toCache]).
+List<NoticeboardPost> noticeboardFromCache(Object? raw) => [
+      if (raw is List)
+        for (final item in raw) ?NoticeboardPost.fromCache(item),
+    ];
 
 /// The posts of the noticeboards, newest first.
 class NoticeboardFolder {

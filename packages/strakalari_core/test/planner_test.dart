@@ -12,6 +12,7 @@
 //   need forecast.dart (phase 3).
 import 'package:test/test.dart';
 
+import 'package:strakalari_core/src/bakalari/events.dart';
 import 'package:strakalari_core/src/models.dart';
 import 'package:strakalari_core/src/planning/planner.dart';
 import 'package:strakalari_core/src/storage/config.dart';
@@ -69,11 +70,13 @@ YearPlan plan(
         List<Map<String, Object?>>? planned,
         Set<DateTime>? holidays,
         List<SubjectState>? stateList,
+        List<SchoolEvent>? events,
         int targetDays = 0}) =>
     buildYearPlan(
       stateList ?? states(),
       timetable: timetable,
       stableBaseline: template,
+      events: events,
       holidays: holidays,
       planned: planned ?? const [],
       today: today ?? DateTime(2026, 9, 21),
@@ -330,6 +333,68 @@ void main() {
       expect(
           term.recommended.every((o) => !o.cost.containsKey('m')), isTrue);
       expect(term.options.values.any((o) => !o.feasible), isTrue);
+    });
+  });
+
+  group('schoolEvents', () {
+    final monday = DateTime(2026, 10, 5); // M M F
+    SchoolEvent ev(DateTime start, DateTime end,
+            {bool allDay = false,
+            String from = '',
+            String to = '',
+            bool wholeClass = false}) =>
+        SchoolEvent(
+          kind: SchoolEventKind.event,
+          name: 'Akce',
+          start: start,
+          end: end,
+          allDay: allDay,
+          fromLesson: from,
+          toLesson: to,
+          wholeClass: wholeClass,
+        );
+
+    test('wholeClassEventsTakeTheirLessons', () {
+      final trip = ev(monday, monday, allDay: true, wholeClass: true);
+      final base = plan().term('sem1')!;
+      final withTrip = plan(events: [trip]).term('sem1')!;
+      expect(withTrip.budgetByCanon['m']!.future,
+          base.budgetByCanon['m']!.future - 2);
+      expect(withTrip.budgetByCanon['f']!.future,
+          base.budgetByCanon['f']!.future - 1);
+      expect(withTrip.options.containsKey(monday), isFalse);
+    });
+
+    test('eventsByTimeUseTheLessonClocks', () {
+      // 8:00-8:45 is lesson 1 in the cached week.
+      final talk = ev(DateTime(2026, 10, 5, 8, 10), DateTime(2026, 10, 5, 8, 40),
+          wholeClass: true);
+      final base = plan().term('sem1')!;
+      final withTalk = plan(events: [talk]).term('sem1')!;
+      expect(withTalk.budgetByCanon['m']!.future,
+          base.budgetByCanon['m']!.future - 1);
+    });
+
+    test('aFewStudentsEventCostsNoBudget', () {
+      final contest = ev(monday, monday, from: '1', to: '2');
+      final base = plan().term('sem1')!;
+      final term = plan(events: [contest]).term('sem1')!;
+      // Still taught, just not counted.
+      expect(term.budgetByCanon['m']!.future, base.budgetByCanon['m']!.future);
+      expect(term.options[monday]!.cost, {'f': 1});
+      final planned = plan(events: [
+        contest
+      ], planned: [
+        {'start_date': '2026-10-05', 'end_date': '2026-10-05'}
+      ]).term('sem1')!;
+      expect(planned.budgetByCanon['m']!.planned, 0);
+      expect(planned.budgetByCanon['f']!.planned, 1);
+    });
+
+    test('aFewStudentsAllDayEventLeavesNothingToPlan', () {
+      final contest = ev(monday, monday, allDay: true);
+      expect(plan(events: [contest]).term('sem1')!.options.containsKey(monday),
+          isFalse);
     });
   });
 

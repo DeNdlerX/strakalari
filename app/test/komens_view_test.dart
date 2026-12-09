@@ -123,6 +123,30 @@ void main() {
       expect(source.calls, hasLength(2));
     });
 
+    test('cachedListsShowUntilTheyLoad', () async {
+      final source = FakeSource();
+      final c = KomensController(source,
+          cachedPosts: [post('9')], cachedMessages: [message('8')]);
+      expect(c.posts!.single.id, '9');
+      await c.ensureLoaded();
+      expect(c.posts!.map((p) => p.id), ['2', '1']);
+      await c.selectTab(KomensTab.inbox);
+      expect(c.messages!.single.id, '7');
+      expect(source.calls, ['board', 'inbox:rok:50']);
+    });
+
+    test('aNotificationOpensItsMessageOrPost', () async {
+      final source = FakeSource();
+      final c = KomensController(source, cachedMessages: [message('7')]);
+      await c.openLaunched({'message': '7'});
+      expect(c.tab, KomensTab.inbox);
+      expect(c.message?.id, '7');
+      await c.openLaunched({'post': '3'});
+      expect(c.tab, KomensTab.board);
+      expect(c.post?.text, contains('Přihláška'));
+      expect(source.calls, ['openMessage:7', 'openPost:3']);
+    });
+
     test('openingAMessageMarksItsRowReadAndConfirmingClearsIt', () async {
       final source = FakeSource();
       final c = KomensController(source);

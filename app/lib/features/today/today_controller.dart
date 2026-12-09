@@ -13,6 +13,10 @@ class ExcuseTask {
   final String detail;
   final DateTime? date;
   final int? period;
+
+  /// The student's event without their class that took the lesson (the
+  /// school should book it as "nezapočtená absence"), else "".
+  final String event;
   final Map<String, Object?> rawTask;
 
   const ExcuseTask({
@@ -22,6 +26,7 @@ class ExcuseTask {
     this.detail = '',
     this.date,
     this.period,
+    this.event = '',
     this.rawTask = const {},
   });
 
@@ -40,6 +45,7 @@ class ExcuseTask {
       period: t['period'] is int
           ? t['period'] as int
           : int.tryParse('${t['period'] ?? ''}'),
+      event: '${t['event'] ?? ''}',
       rawTask: t,
     );
   }

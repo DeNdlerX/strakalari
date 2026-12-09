@@ -35,7 +35,9 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 
+import '../bakalari/events.dart' show SchoolEvent;
 import '../models.dart';
+import '../wakeup.dart' show indexDays, periodSlots;
 import 'forecast.dart' show canonSubject, normalizeHolidays, schoolDaysBetween;
 import 'planned_skips.dart' show entryDays, normalizePlannedEntry;
 import 'schedule.dart' show SlotBaseline;
@@ -103,6 +105,16 @@ class LessonSource {
   final Map<int, List<Lesson>> template = {};
   final Map<int, List<Lesson>> union = {};
   bool hasTemplate = false;
+
+  /// The student's own school events. Lessons a whole-class event (or a
+  /// holiday) takes are not taught, so [lessons] leaves them out; those a
+  /// few students' event takes are taught but missed without counting
+  /// ([notCounted]).
+  List<SchoolEvent> events = const [];
+
+  /// The usual clock of each lesson number (minutes), to place events
+  /// given by time.
+  Map<int, (int, int)> clocks = const {};
 
   /// [timetable] maps day keys to lesson-dict rows; [stableBaseline] maps
   /// `(weekday, period)` slots (records, 2-lists or `"w|p"` strings) to a
@@ -177,12 +189,35 @@ class LessonSource {
   }
 
   List<Lesson>? lessons(DateTime day) {
+    final all = _allLessons(day);
+    if (all == null || events.isEmpty) return all;
+    return [
+      for (final l in all)
+        if (!_taken(l, day, wholeClass: true)) l
+    ];
+  }
+
+  List<Lesson>? _allLessons(DateTime day) {
     if (concrete.containsKey(day)) return List<Lesson>.of(concrete[day]!);
     if (hasTemplate) return List<Lesson>.of(template[_weekday(day)] ?? []);
     if (union.containsKey(_weekday(day))) {
       return List<Lesson>.of(union[_weekday(day)]!);
     }
     return null;
+  }
+
+  /// Whether a few students' event takes lesson [l] on [day]: the school
+  /// books the missed lesson as "nezapočtená absence", so it costs no
+  /// budget.
+  bool notCounted(DateTime day, Lesson l) =>
+      events.isNotEmpty && _taken(l, day, wholeClass: false);
+
+  bool _taken(Lesson l, DateTime day, {required bool wholeClass}) {
+    final clock = l.period == null ? null : clocks[l.period];
+    return events.any((e) =>
+        (e.kind.isHoliday || e.wholeClass) == wholeClass &&
+        e.takesLesson(day,
+            period: l.period, start: clock?.$1, end: clock?.$2));
   }
 
   bool get known => concrete.isNotEmpty || template.isNotEmpty;
@@ -893,11 +928,13 @@ List<DayOption> spreadPlan(
 /// can still be planned (today, or tomorrow once today's lessons began).
 /// [targetDays] caps the whole days off per term (0 = as many as the
 /// budgets allow). The term holding today uses the school's absence data;
-/// the next term starts from a clean slate.
+/// the next term starts from a clean slate. The student's own school
+/// [events] thin out the lessons ahead (see [LessonSource.events]).
 YearPlan buildYearPlan(
   List<SubjectState> states, {
   Map<Object?, Object?>? timetable,
   Map<Object?, Object?>? stableBaseline,
+  Iterable<SchoolEvent>? events,
   Iterable<Object?>? holidays,
   List<Map<String, Object?>>? planned,
   DateTime? today,
@@ -914,6 +951,15 @@ YearPlan buildYearPlan(
   final holidaySet = normalizeHolidays(holidays);
   final reserve = math.max(0.0, reservePct);
   final source = LessonSource(timetable, stableBaseline);
+  if (events != null && events.isNotEmpty) {
+    source.events = [...events];
+    source.clocks = {
+      for (final e in periodSlots(indexDays({
+        for (final d in (timetable ?? const {}).entries) '${d.key}': d.value
+      })).entries)
+        e.key: (e.value.start, e.value.end)
+    };
+  }
   final plan = YearPlan(
       today: now,
       firstDay: first,
@@ -1036,8 +1082,9 @@ YearPlan buildYearPlan(
           e.key: [for (final l in e.value) l.subject]
       });
       final counts = <String, int>{};
-      for (final ls in inTerm.values) {
+      for (final MapEntry(key: day, value: ls) in inTerm.entries) {
         for (final l in ls) {
+          if (source.notCounted(day, l)) continue;
           final canon = canonSubject(l.subject);
           if (budgets.containsKey(canon)) {
             counts[canon] = (counts[canon] ?? 0) + 1;
@@ -1080,9 +1127,11 @@ YearPlan buildYearPlan(
         : <DateTime>{};
     for (final day in remaining) {
       if (day.isBefore(first) || plannedDatesAll.contains(day)) continue;
-      final lessons = source.lessons(day);
+      final lessons = source.lessons(day)
+          ?.where((l) => !source.notCounted(day, l))
+          .toList();
       if (lessons == null || lessons.isEmpty) {
-        continue; // unknown or no lessons: nothing to plan
+        continue; // unknown or no lessons (or none that count): nothing to plan
       }
       final subjects = [for (final l in lessons) l.subject];
       final counts = <String, int>{};

@@ -16,11 +16,15 @@ import 'package:clock/clock.dart';
 import 'package:path/path.dart' as p;
 
 import '../bakalari/client.dart';
+import '../bakalari/events.dart'
+    show SchoolEvent, notCountedEvent, schoolEventsFromCache, schoolYearOf;
+import '../bakalari/komens.dart' show KomensMessage, NoticeboardPost;
 import '../bakalari/extractors.dart'
     show absenceCountsIncreased, substitutionsByWeekHashes;
 import '../lunches/lunch_cutoff.dart' show isLunchOrderOpen;
 import '../models.dart';
 import '../news.dart' show newAbsences;
+import '../wakeup.dart' show indexDays, periodSlots;
 import '../planning/school_presets.dart'
     show effectiveCalendar, resolveLunchCutoff;
 import '../strava/client.dart';
@@ -148,6 +152,29 @@ Map<String, String> menuSelection(
 ///
 /// Tuples (2-lists / records) `(date, period)` pass through. Unparseable
 /// keys are dropped.
+/// `yyyy-mm-dd|period` keys of the lessons in [timetable] that one of
+/// [events] takes without the student's class (see [notCountedEvent]).
+List<String> notCountedLessonKeys(
+    Map<String, Object?> timetable, Iterable<SchoolEvent> events) {
+  if (events.isEmpty) return const [];
+  final days = indexDays(timetable);
+  final slots = periodSlots(days);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return [
+    for (final MapEntry(key: day, value: lessons) in days.entries)
+      for (final lesson in lessons)
+        if (int.tryParse('${lesson['period'] ?? ''}'.trim()) ??
+                extractLessonNum(lesson['time'])
+            case final period?
+            when notCountedEvent(events, day,
+                    period: period,
+                    start: slots[period]?.start,
+                    end: slots[period]?.end) !=
+                null)
+          '${day.year}-${two(day.month)}-${two(day.day)}|$period',
+  ];
+}
+
 Set<(DateTime, int)> ignoredPoints(List<Object?>? ignored) {
   final points = <(DateTime, int)>{};
   for (final item in ignored ?? const <Object?>[]) {
@@ -325,6 +352,14 @@ abstract class RefreshApp {
   String get absenceError;
   String get gradesError;
   List<Map<String, Object?>>? get substitutionsOrNull;
+
+  /// The student's own Plán akcí in the cache's form; null when not
+  /// loaded.
+  List<Map<String, Object?>>? get schoolEventsOrNull;
+
+  /// The Komens lists loaded, in the cache's form, by cache key
+  /// (`komens_inbox`, `noticeboard`); a list that failed is left out.
+  Map<String, List<Map<String, Object?>>> get komensCaches;
   DateTime? get sentExcusesFrom;
   Set<DateTime> get timetableLoadedWeeks;
   set historyWeeks(List<DateTime> weeks);
@@ -612,6 +647,23 @@ class Strakalari implements RefreshApp {
   }
 
   @override
+  List<Map<String, Object?>>? get schoolEventsOrNull =>
+      _schoolEvents == null
+          ? null
+          : [for (final e in _schoolEvents!) e.toCache()];
+  List<SchoolEvent>? _schoolEvents;
+
+  @override
+  Map<String, List<Map<String, Object?>>> get komensCaches => {
+        if (_komensInbox case final inbox?)
+          'komens_inbox': [for (final m in inbox) m.toCache()],
+        if (_noticeboard case final board?)
+          'noticeboard': [for (final p in board) p.toCache()],
+      };
+  List<KomensMessage>? _komensInbox;
+  List<NoticeboardPost>? _noticeboard;
+
+  @override
   DateTime? get sentExcusesFrom => bakalariClient?.sentExcusesFrom;
 
   /// Refreshed Komens outbox detail cache after a successful sync, else null.
@@ -811,6 +863,9 @@ class Strakalari implements RefreshApp {
   Future<void> fetchBakalariData() async {
     final plan = nextBakalariPlan;
     nextBakalariPlan = null;
+    _schoolEvents = null;
+    _komensInbox = null;
+    _noticeboard = null;
     final client = bakalariClient;
     if (client == null) return;
     client.cancelRequested = cancelRequested;
@@ -828,6 +883,32 @@ class Strakalari implements RefreshApp {
       );
     } else {
       await client.fetchData();
+    }
+    // The student's own Plán akcí (the alarm and the planner read it);
+    // a failure keeps the cached one.
+    try {
+      final (from, to) = schoolYearOf(clock.now());
+      _schoolEvents = await client.fetchSchoolEvents(from: from, to: to);
+    } on CancelledError {
+      rethrow;
+    } on Object catch (e) {
+      writeLog('Warning: Plán akcí failed to load ($e), keeping the cached one.');
+    }
+    // Komens for its screen and the new-message notifications; neither
+    // marks anything read. A failure keeps the cached list.
+    try {
+      _komensInbox = (await client.fetchKomensInbox()).messages;
+    } on CancelledError {
+      rethrow;
+    } on Object catch (e) {
+      writeLog('Warning: Komens failed to load ($e), keeping the cached one.');
+    }
+    try {
+      _noticeboard = (await client.fetchNoticeboard()).posts;
+    } on CancelledError {
+      rethrow;
+    } on Object catch (e) {
+      writeLog('Warning: Nástěnka failed to load ($e), keeping the cached one.');
     }
   }
 
@@ -1807,9 +1888,20 @@ class Strakalari implements RefreshApp {
     // never be auto-sent: a second excuse cannot be taken back.
     final ignoredRaw = configData['ignored_excuses'];
     final ignored = ignoredRaw is List ? ignoredRaw : <Object?>[];
+    // Lessons missed on an event without the student's class are the
+    // school's to book ("nezapočtená absence"): never excused here.
+    var events = _schoolEvents;
+    if (events == null) {
+      try {
+        events = schoolEventsFromCache(
+            loadDataCache(dataDir: dataDir)['school_events']);
+      } on Object {
+        events = const [];
+      }
+    }
     return generateExcuses(Map<String, Object?>.of(timetableData),
         delayDays: excuseDelayDays,
-        ignored: ignored,
+        ignored: [...ignored, ...notCountedLessonKeys(timetableData, events)],
         notBefore: semesterExcuseWindowStart(
             _todayDate(), bakalariClient?.sentExcusesFrom));
   }

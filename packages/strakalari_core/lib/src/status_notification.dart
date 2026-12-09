@@ -31,6 +31,7 @@ import 'dart:convert';
 
 import 'package:clock/clock.dart';
 
+import 'bakalari/events.dart' show SchoolEvent;
 import 'i18n.dart';
 import 'lunches/lunch_cutoff.dart';
 import 'models.dart';
@@ -179,6 +180,9 @@ class StatusInputs {
   /// which reads the school presets from disk).
   final Set<DateTime>? freeDays;
 
+  /// The student's own school events (the alarm skips days they take).
+  final List<SchoolEvent> schoolEvents;
+
   /// Primary account display label prepended to `sub` when >1 account (§8).
   final String? accountLabel;
 
@@ -193,6 +197,7 @@ class StatusInputs {
     this.lastUpdated,
     this.lastChecked,
     this.freeDays,
+    this.schoolEvents = const [],
     this.accountLabel,
   }) : timetable = timetable ?? {},
        food = food ?? {},
@@ -622,6 +627,7 @@ StatusRow? _wakeupRow(StatusInputs inputs, DateTime now, String lang) {
     config: inputs.config,
     now: now,
     stableBaseline: inputs.stableBaseline,
+    schoolEvents: inputs.schoolEvents,
   );
   if (alarm == null) return null;
   final time = _clock(alarm.alarmDt.hour * 60 + alarm.alarmDt.minute);

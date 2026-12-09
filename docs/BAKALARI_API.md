@@ -7,7 +7,7 @@ pages call from their own scripts. It never uses the mobile API
 
 Code: `packages/strakalari_core/lib/src/bakalari/http_session.dart`
 (session, WebForms helpers), `client.dart` + `timetable.dart`, `data.dart`,
-`excuse.dart`, parsers in `extractors.dart`. Tests run against a fake server
+`excuse.dart`, `komens.dart`, `events.dart`, parsers in `extractors.dart`. Tests run against a fake server
 (`packages/strakalari_core/test/fake_bakalari.dart`).
 
 **Sources.** Everything here was read from the live web app of one school
@@ -266,9 +266,49 @@ the teacher gives it, and its note in the row's detail:
 <span data-testid="subjectview-grade-details-note"></span>
 ```
 
+### `GET /core/Events/Api/Agenda/Load` — Plán akcí (school events)
+
+The page `/core/Events/Agenda/Index` loads its list from this request. Its
+one query parameter, `filterParameters`, holds JSON:
+
+```json
+{ "CurrentView": "agenda",
+  "DateFrom": "2026-08-31T22:00:00.000Z", "DateTo": "2027-08-31T21:59:00.000Z",
+  "ClassIds": [], "TeacherIds": [], "RoomIds": [], "EventTypeIds": [],
+  "ShowOnlyMyEvents": true }
+```
+
+Days are local midnights in UTC, the end a minute short. `ShowOnlyMyEvents`
+true gives the student's own events and the holidays ("Moje akce"), false
+the whole school's. The reply is a bare JSON array, not sorted; a whole
+school year comes in one reply.
+
+Items: `Id` (0 for holidays), `Type` (1 teacher's note, 2 event, 3 public
+holiday, 4 school holiday), `Name`, `DateFrom`, `DateTo`, `IsAllDay`,
+`Detail`. Events come without a UTC offset (`2026-12-09T13:45:00`);
+holidays carry the school's own (`…+01:00`) and end at 00:00 of their last
+day.
+
+`Detail` of an event: `EventTypeAbbreviationAndName` (`škol - školní
+akce`), `Rooms`, `Classes`, `Description` (HTML), `Students`,
+`StudentCount`, `Teachers`, `TeacherCount`, `TimeInDay` `{ TimesType: 1 by
+time | 2 by lessons | 3 whole day, FromLessons, ToLessons, … }`.
+`Students` is one string of the students named (`Surname Name (class),
+…`): the app shows it with the event and never caches it. `Teachers` is
+never read.
+
+**Whole class or named students.** `Classes` lists the classes that go
+whole (`8.1, 4.A`); `StudentCount` counts the students named besides them
+(0 when none), and an event can have both. All-day events run 00:00–23:59;
+a deadline is a zero-length time (14:00–14:00). The student's own list
+tells their class: it is in every event there that lists classes and names
+nobody. When the student's class is listed, those lessons are not taught;
+a student named instead misses taught lessons, which the school books as
+"nezapočtená absence".
+
 ---
 
-## 6. Komens (excuses)
+## 6. Komens
 
 ### Outbox list
 
@@ -360,6 +400,87 @@ For an excuse (`Kind: "OMLUVENKA"`):
 `Caption` is the lesson number. Whole-day excuse details were not
 captured; the client reads "no lessons and no clock times" as whole days,
 and "clock times without lessons" as unknown (nothing learned).
+
+### Received messages
+
+`GET /next/komens.aspx` — Komens → Přijaté zprávy (`hfListType` =
+`"prijate"`); the app loads `?s=rok` (this school year) or `?s=starsi`
+(older). The list is the same callback as the outbox, posted to the loaded
+path. Its rows say more than the outbox client reads:
+
+```html
+<table data-idmsg="1234567" data-sortdate="0:2026-12-01T09:59:34"
+       data-msgtype="OBECNA" data-read="false" data-confirmed="false"
+       data-toconfirm="true" data-repressed="false"
+       data-canConfirm="true" data-canSuppress="false">
+  … <div class="message_list_header"><div>Mgr. Jana Nováková</div> …
+  … <div class="message_list_title">Exkurze</div> …
+  … <div class="message_list_previewtext_detail">Dobrý den, …</div> …
+  <i class="ico20-zpravy-sponka" style="visibility:hidden;"></i>
+</table>
+```
+
+- `data-msgtype`: `OBECNA` (general), `HODNOCENI` (rating), `komens`
+  (system message), `OMLUVENKA` (excuse).
+- `data-toconfirm="true"` with `data-confirmed="false"`: the sender asked
+  for a confirmation that was not given yet.
+- The paperclip icon is hidden (`visibility:hidden`) without attachments.
+- The detail is `GetMessageDataAsync` above with
+  `"komensMessageListType": "prijate"`. It does **not** mark the message
+  read.
+
+### Marking read, confirming
+
+`POST /Komens/SetMessageReadAsync` and `POST /Komens/SetMessageConfirmedAsync`,
+JSON `{ "idmsg": "1234567" }`, envelope reply. Opening a message on the web
+sends the first (the app does too, except for excuses); "Potvrdit
+přečtení" sends the second.
+
+### Attachments
+
+`GetMessageDataAsync`'s `Files`:
+
+```json
+[{ "id": "AbC123", "name": "program.pdf", "path": "…", "type": "…",
+   "idmsg": "1234567", "Size": 48213, "SizeText": "47 kB" }]
+```
+
+`GET /next/getFile.aspx?f=<id>` returns the file's bytes. The app caps a
+download at 25 MB and treats an HTML reply as failed (unless the file is
+`.html`), since a lost session answers with the login page.
+
+### Nástěnka (noticeboards)
+
+`GET /next/nastenky.aspx` — Komens → Nástěnka. Its script holds the board
+tabs as a JSON string in single quotes, with `\'` and `\\` escaped:
+
+```text
+'cpTabs':'[{"id":"_all","kod":"@nasttrid@nastred@nastucit","kodtridy":null,
+            "typ":0,"nazev":"Vše","poradi":-1}, …]'
+```
+
+`POST /Noticeboard/GetPostsPageAsync`, JSON:
+
+```json
+{ "board": { …the "_all" tab object as is… }, "page": 1, "pageSize": 21,
+  "onlyValidForMe": true }
+```
+
+Envelope reply, `data`: a list of posts, newest first:
+
+```text
+Id, CaptionText, DateSendText ("4. 12. 2026"), SenderFullName, SenderType,
+MessageText (HTML; in the list its links have no href), Files, pocetfiles,
+BoardName, NoticeBoardKind ("nassko"), CetlJsem, IsActive
+```
+
+`onlyValidForMe: false` also lists expired posts. One post more than
+`pageSize` tells whether more exist.
+
+`POST /Noticeboard/GetMessageDataAsync` `{ "idmsg": "42001" }` returns one
+post with its real links. The web calls it when a post is opened, which
+marks the post read; the list does not. Its `RecipientsRead…` fields list
+other students: the app never reads them.
 
 ### Excuse lessons for a day
 
@@ -511,9 +632,12 @@ the parameter). The reply is not HTML:
 
 ## 8. Other pages seen (not used)
 
-`/dashboard`, `/Marks/Semester`, `/HomeWorks/Student`,
+`/dashboard`, `/Marks/Semester`,
+`/HomeWorks/Student` (its list: `POST /HomeWorks/Student/LoadHomeworks`
+`{ "homeworkState": 3, "onlyUnfinishedHomeworks": false }`, 3 = current,
+4 = after the deadline, 2 = closed; seen only empty),
 `/Timetable/substitutions` (the substitutions page),
-`/Timetable/Substitution/MySubstitutions`, `/core/Events/Agenda/Index`,
+`/Timetable/Substitution/MySubstitutions`,
 `/next/komens_zprava.aspx` (new message), `/next/vyuka.aspx`,
 `/next/vychovna.aspx`, `/PersonalData/Overview`, `/Tools/Settings`,
 `/About/Personalization/Grant` / `Reject` (cookie consent).

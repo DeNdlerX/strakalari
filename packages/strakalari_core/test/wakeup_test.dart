@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
+import 'package:strakalari_core/src/bakalari/events.dart';
 import 'package:strakalari_core/src/i18n.dart';
 import 'package:strakalari_core/src/planning/schedule.dart';
 import 'package:strakalari_core/src/wakeup.dart';
@@ -441,6 +442,68 @@ void main() {
         ),
         isEmpty,
       );
+    });
+  });
+
+  group('schoolEvents', () {
+    final tt = {
+      for (final d in [12, 13, 14])
+        '$d.10.2026': [
+          {'time': '1 (8:00 - 8:45)', 'subject': 'M'},
+          {'time': '2 (8:55 - 9:40)', 'subject': 'F'},
+        ],
+    };
+    List<(int, int?)> alarmDays(
+      List<SchoolEvent> events, [
+      Map<String, Object?> cfg = on,
+    ]) => [
+      for (final a in upcomingWakeupAlarms(
+        tt,
+        config: cfg,
+        now: DateTime(2026, 10, 12, 6, 0),
+        horizonDays: 2,
+        schoolEvents: events,
+      ))
+        (a.day.day, a.period),
+    ];
+    SchoolEvent ev(DateTime start, DateTime end,
+            {bool allDay = false, String from = '', String to = ''}) =>
+        SchoolEvent(
+          kind: SchoolEventKind.event,
+          name: 'Akce',
+          start: start,
+          end: end,
+          allDay: allDay,
+          fromLesson: from,
+          toLesson: to,
+        );
+
+    test('allDayEventHasNoAlarm', () {
+      final trip = ev(DateTime(2026, 10, 13), DateTime(2026, 10, 13),
+          allDay: true);
+      expect(alarmDays([trip]), [(12, 1), (14, 1)]);
+    });
+
+    test('eventTakingEveryLessonHasNoAlarm', () {
+      final trip =
+          ev(DateTime(2026, 10, 12, 7, 30), DateTime(2026, 10, 12, 12, 0));
+      expect(alarmDays([trip]), [(13, 1), (14, 1)]);
+    });
+
+    test('eventTakingSomeLessonsKeepsTheAlarm', () {
+      final talk = ev(DateTime(2026, 10, 12), DateTime(2026, 10, 12),
+          from: '1', to: '1');
+      expect(alarmDays([talk]), [(12, 1), (13, 1), (14, 1)]);
+    });
+
+    test('plannedFreeDayHasNoAlarm', () {
+      final cfg = {
+        ...on,
+        'planned_skips': [
+          {'start_date': '2026-10-13', 'end_date': '2026-10-13'},
+        ],
+      };
+      expect(alarmDays(const [], cfg), [(12, 1), (14, 1)]);
     });
   });
 

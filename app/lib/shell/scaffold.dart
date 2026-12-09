@@ -184,6 +184,7 @@ const Map<String, IconData> _railIcons = {
   'today': Icons.home_outlined,
   'timetable': Icons.calendar_month_outlined,
   'komens': Icons.mail_outline,
+  'events': Icons.event_note_outlined,
   'absences': Icons.event_busy_outlined,
   'marks': Icons.grade_outlined,
   'lunches': Icons.restaurant_outlined,
@@ -196,6 +197,7 @@ const Map<String, IconData> _railSelectedIcons = {
   'today': Icons.home_rounded,
   'timetable': Icons.calendar_month_rounded,
   'komens': Icons.mail_rounded,
+  'events': Icons.event_note_rounded,
   'absences': Icons.event_busy_rounded,
   'marks': Icons.grade_rounded,
   'lunches': Icons.restaurant_rounded,
@@ -212,6 +214,8 @@ String _titleFor(String route) {
       return Strings.get('nav_timetable');
     case 'komens':
       return Strings.get('nav_komens');
+    case 'events':
+      return Strings.get('nav_events');
     case 'absences':
       return Strings.get('nav_absences');
     case 'marks':

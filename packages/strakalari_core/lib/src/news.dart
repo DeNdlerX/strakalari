@@ -1,5 +1,6 @@
 // What a refresh brought since the previous one: marks, absences,
-// timetable changes.
+// timetable changes, and (from full refreshes) Komens messages,
+// noticeboard posts and the student's events.
 //
 // Port of strakalari/core/news.py. Fresh data is compared with the data
 // cache before the refresh saves over it, so each novelty is reported once
@@ -10,6 +11,8 @@
 // entering the window) report nothing.
 import 'package:clock/clock.dart';
 
+import 'bakalari/events.dart';
+import 'bakalari/komens.dart';
 import 'i18n.dart';
 import 'models.dart';
 import 'planning/grades.dart';
@@ -66,6 +69,75 @@ List<MapEntry<String, String>> findNews(
     for (final (event, text) in found)
       if (text != null) MapEntry(event, text),
   ];
+}
+
+/// A notification about new Komens items or events; [route] opens them.
+typedef ItemNews = ({String event, String text, String route});
+
+/// New items named one notification each (each opens its own); more
+/// make one notification that opens the list.
+const int maxItemNotifications = 3;
+
+/// Notifications for the unread messages and posts and the student's own
+/// upcoming events that [fresh] adds to [previous]. A list the previous
+/// cache does not have yet (the first sync) reports nothing.
+List<ItemNews> findItemNews(
+  Map<String, Object?>? previous,
+  Map<String, Object?>? fresh, [
+  DateTime? today,
+]) {
+  previous = previous ?? {};
+  fresh = fresh ?? {};
+  final now = today ?? clock.now();
+  final day = DateTime(now.year, now.month, now.day);
+  final out = <ItemNews>[];
+
+  Iterable<T> added<T>(String key, List<T> Function(Object?) read,
+      String Function(T) idOf) {
+    if (previous![key] is! List || fresh![key] is! List) return const [];
+    final known = {for (final item in read(previous[key])) idOf(item)};
+    return read(fresh[key]).where((item) => !known.contains(idOf(item)));
+  }
+
+  String named(String title, String sender) =>
+      sender.isEmpty ? title : '$title ($sender)';
+
+  void report(String event, String one, String many, String listRoute,
+      List<(String, String)> items) {
+    if (items.isEmpty) return;
+    if (items.length > maxItemNotifications) {
+      out.add((
+        event: event,
+        text: _message(one, many, [for (final i in items) i.$1]),
+        route: listRoute,
+      ));
+      return;
+    }
+    for (final (label, route) in items) {
+      out.add((event: event, text: t(one, args: {'items': label}), route: route));
+    }
+  }
+
+  report('new_message', 'news_message', 'news_messages', 'komens?tab=inbox', [
+    for (final m in added('komens_inbox', komensMessagesFromCache, (m) => m.id))
+      if (!m.read)
+        (
+          named(m.title.isEmpty ? m.preview : m.title, m.sender),
+          'komens?message=${m.id}'
+        ),
+  ]);
+  report('new_message', 'news_post', 'news_post', 'komens', [
+    for (final p in added('noticeboard', noticeboardFromCache, (p) => p.id))
+      if (!p.read) (named(p.title, p.sender), 'komens?post=${p.id}'),
+  ]);
+  report('new_event', 'news_event', 'news_events', 'events', [
+    for (final e in added('school_events', schoolEventsFromCache, (e) => e.id))
+      if ((e.kind == SchoolEventKind.event ||
+              e.kind == SchoolEventKind.note) &&
+          !e.lastDay.isBefore(day))
+        ('${e.name} ${e.firstDay.day}. ${e.firstDay.month}.', 'events'),
+  ]);
+  return out;
 }
 
 /// Message headings (one, many) per absence kind; the rest are absences.
