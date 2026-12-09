@@ -44,6 +44,41 @@ extension _SettingsAppSections on SettingsView {
                   onChanged?.call();
                 },
               ),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('settings:tt_table'),
+                decoration:
+                    InputDecoration(labelText: Strings.get('tt_table_setting')),
+                initialValue: '${c.get('timetable_table_style', 'compact')}' ==
+                        'detailed'
+                    ? 'detailed'
+                    : 'compact',
+                items: [
+                  DropdownMenuItem(
+                      value: 'compact',
+                      child: Text(Strings.get('tt_table_compact'))),
+                  DropdownMenuItem(
+                      value: 'detailed',
+                      child: Text(Strings.get('tt_table_detailed'))),
+                ],
+                onChanged: (v) =>
+                    c.save({'timetable_table_style': v ?? 'compact'}),
+              ),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('settings:tt_list'),
+                decoration:
+                    InputDecoration(labelText: Strings.get('tt_list_setting')),
+                initialValue:
+                    '${c.get('timetable_list_style', 'day')}' == 'week'
+                        ? 'week'
+                        : 'day',
+                items: [
+                  DropdownMenuItem(
+                      value: 'day', child: Text(Strings.get('tt_list_day'))),
+                  DropdownMenuItem(
+                      value: 'week', child: Text(Strings.get('tt_list_week'))),
+                ],
+                onChanged: (v) => c.save({'timetable_list_style': v ?? 'day'}),
+              ),
               SwitchListTile(
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
@@ -57,7 +92,6 @@ extension _SettingsAppSections on SettingsView {
           ),
         ),
       ),
-      _timetableCard(context),
       // Only phones and small windows have a bottom bar.
       if (narrow) _barTabsCard(context),
       Card(
@@ -93,119 +127,6 @@ extension _SettingsAppSections on SettingsView {
         ),
       ),
     ];
-  }
-
-  /// How the timetable's list looks, and (phones only) which table.
-  Widget _timetableCard(BuildContext context) {
-    final c = controller;
-    final tok = AppTokens.of(Theme.of(context).brightness);
-    Widget option(String key, String value, String current, IconData icon,
-        String title, String hint) {
-      final selected = value == current;
-      return InkWell(
-        key: ValueKey('$key-$value'),
-        onTap: () => c.save({key: value}),
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: BoxDecoration(
-            color: selected ? tintColor(tok.accent, 0.10) : null,
-            border: Border.all(
-                color: selected ? tok.accent : tok.border,
-                width: selected ? 1.5 : 1),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            spacing: 12,
-            children: [
-              Icon(icon, color: selected ? tok.accent : tok.muted),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: TextStyle(
-                            color: tok.text,
-                            fontSize: tok.fsBody,
-                            fontWeight: FontWeight.w600)),
-                    Text(hint,
-                        style:
-                            TextStyle(color: tok.faint, fontSize: tok.fsSmall)),
-                  ],
-                ),
-              ),
-              Icon(
-                  selected
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: selected ? tok.accent : tok.faint,
-                  size: 20),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final listStyle =
-        '${c.get('timetable_list_style', 'day')}' == 'week' ? 'week' : 'day';
-    final phoneTable = '${c.get('timetable_phone_table', 'fit')}' == 'detailed'
-        ? 'detailed'
-        : 'fit';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          spacing: 10,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _CardTitle(Strings.get('timetable_title')),
-            _Hint(Strings.get('tt_settings_hint')),
-            if (narrow) ...[
-              const SizedBox(height: 4),
-              Text(Strings.get('tt_phone_table'),
-                  style: TextStyle(
-                      color: tok.muted,
-                      fontSize: tok.fsSmall,
-                      fontWeight: FontWeight.w600)),
-              option(
-                  'timetable_phone_table',
-                  'fit',
-                  phoneTable,
-                  Icons.grid_on_outlined,
-                  Strings.get('tt_table_fit'),
-                  Strings.get('tt_table_fit_hint')),
-              option(
-                  'timetable_phone_table',
-                  'detailed',
-                  phoneTable,
-                  Icons.view_week_outlined,
-                  Strings.get('tt_table_detailed'),
-                  Strings.get('tt_table_detailed_hint')),
-            ],
-            const SizedBox(height: 4),
-            Text(Strings.get('tt_list_style'),
-                style: TextStyle(
-                    color: tok.muted,
-                    fontSize: tok.fsSmall,
-                    fontWeight: FontWeight.w600)),
-            option(
-                'timetable_list_style',
-                'day',
-                listStyle,
-                Icons.view_day_outlined,
-                Strings.get('tt_list_day'),
-                Strings.get('tt_list_day_hint')),
-            option(
-                'timetable_list_style',
-                'week',
-                listStyle,
-                Icons.view_agenda_outlined,
-                Strings.get('tt_list_week'),
-                Strings.get('tt_list_week_hint')),
-          ],
-        ),
-      ),
-    );
   }
 
   static const Map<String, IconData> _barRouteIcons = {

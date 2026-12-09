@@ -85,7 +85,7 @@
   "excuse_day_per_lesson": false,
   "timetable_view": "table",
   "timetable_list_style": "day",
-  "timetable_phone_table": "fit",
+  "timetable_table_style": "compact",
   "compact_density": false,
   "narrow_tabs": [],
   "marks_scale": "auto",

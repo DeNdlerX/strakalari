@@ -5,39 +5,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Future<SettingsController> pump(WidgetTester t, {required bool narrow}) async {
-    Strings.lang = 'cs';
-    t.view.physicalSize = Size(narrow ? 420 : 1240, 4000);
-    t.view.devicePixelRatio = 1.0;
-    addTearDown(t.view.reset);
-    final c = SettingsController({})..settingsSection = 'appearance';
-    Future<void> build() => t.pumpWidget(MaterialApp(
-        home: Scaffold(body: SettingsView(controller: c, narrow: narrow))));
-    await build();
-    c.settingsOpen = true;
-    await build();
-    return c;
+  for (final narrow in [true, false]) {
+    testWidgets('Vzhled picks the timetable table and list (narrow: $narrow)',
+        (t) async {
+      Strings.lang = 'cs';
+      t.view.physicalSize = Size(narrow ? 420 : 1240, 4000);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      final c = SettingsController({})..settingsSection = 'appearance';
+      Future<void> build() => t.pumpWidget(MaterialApp(
+          home: Scaffold(body: SettingsView(controller: c, narrow: narrow))));
+      await build();
+      c.settingsOpen = true;
+      await build();
+
+      Future<void> pick(String field, String option) async {
+        await t.tap(find.byKey(ValueKey('settings:$field')));
+        await t.pumpAndSettle();
+        await t.tap(find.text(Strings.get(option)).last);
+        await t.pumpAndSettle();
+      }
+
+      await pick('tt_table', 'tt_table_detailed');
+      expect(c.get('timetable_table_style'), 'detailed');
+      await pick('tt_list', 'tt_list_week');
+      expect(c.get('timetable_list_style'), 'week');
+    });
   }
-
-  testWidgets('phones pick the table and the list style', (t) async {
-    final c = await pump(t, narrow: true);
-    expect(find.text(Strings.get('tt_phone_table')), findsOneWidget);
-    expect(c.get('timetable_phone_table', 'fit'), 'fit');
-    expect(c.get('timetable_list_style', 'day'), 'day');
-
-    await t.tap(find.byKey(const ValueKey('timetable_phone_table-detailed')));
-    await t.pump();
-    expect(c.get('timetable_phone_table'), 'detailed');
-
-    await t.tap(find.byKey(const ValueKey('timetable_list_style-week')));
-    await t.pump();
-    expect(c.get('timetable_list_style'), 'week');
-  });
-
-  testWidgets('wide screens only pick the list style', (t) async {
-    await pump(t, narrow: false);
-    expect(find.text(Strings.get('tt_phone_table')), findsNothing);
-    expect(find.byKey(const ValueKey('timetable_list_style-day')),
-        findsOneWidget);
-  });
 }

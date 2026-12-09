@@ -25,9 +25,9 @@ TimetableController timetableControllerFor(AppState s) {
   c.showStableTimetable = s.showStableTimetable;
   c.listStyle =
       s.get('timetable_list_style', 'day') == 'week' ? 'week' : 'day';
-  c.phoneTable = s.get('timetable_phone_table', 'fit') == 'detailed'
+  c.tableStyle = s.get('timetable_table_style', 'compact') == 'detailed'
       ? 'detailed'
-      : 'fit';
+      : 'compact';
   c.expandedDays.addAll(s.expandedDays);
 
   c.goTimetableWeekHook = s.goTimetableWeek;

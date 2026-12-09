@@ -43,7 +43,7 @@ typedef TtOpen = void Function(Map<String, Object?> raw, DateTime day);
 /// `8:00` from a period's `8:00 - 8:45` label.
 String _startOf(String label) => label.split(RegExp(r'\s*[-–]\s*')).first;
 
-/// The day column shared by both phone tables: short name and date,
+/// The day column shared by both tables: short name and date,
 /// today as a filled pill.
 class _DayGutter extends StatelessWidget {
   final DateTime day;
@@ -248,20 +248,20 @@ class _FreeSlot extends StatelessWidget {
       );
 }
 
-// -- default phone table: the whole week on the screen ------------------------------------
+// -- compact table: the whole week fits the width ------------------------------------------
 
 /// Days down, periods across, every period on the screen: each cell
 /// shows the room, the subject's short name, the teacher and a coloured
 /// strip saying what happened (absence, supl., odpadá, …). Past lessons
 /// are dimmed, the running one is ringed.
-class PhoneFitTable extends StatelessWidget {
+class CompactTable extends StatelessWidget {
   final TimetableController controller;
   final Tokens tok;
   final TtWeek week;
   final double textScale;
   final TtOpen onOpen;
 
-  const PhoneFitTable({
+  const CompactTable({
     super.key,
     required this.controller,
     required this.tok,
@@ -494,20 +494,20 @@ class PhoneFitTable extends StatelessWidget {
   }
 }
 
-// -- detailed phone table: full names, scrolls sideways ------------------------------------
+// -- detailed table: full names, scrolls sideways when they do not fit --------------------
 
 /// Days down, periods across with full subject names, room · teacher and
 /// a status chip. The day column stays put while the periods scroll; it
 /// opens scrolled to the running lesson, and a bar under it shows which
 /// periods are on the screen.
-class PhoneDetailedTable extends StatefulWidget {
+class DetailedTable extends StatefulWidget {
   final TimetableController controller;
   final Tokens tok;
   final TtWeek week;
   final double textScale;
   final TtOpen onOpen;
 
-  const PhoneDetailedTable({
+  const DetailedTable({
     super.key,
     required this.controller,
     required this.tok,
@@ -521,12 +521,12 @@ class PhoneDetailedTable extends StatefulWidget {
   static const double minCellW = 120;
 
   @override
-  State<PhoneDetailedTable> createState() => _PhoneDetailedTableState();
+  State<DetailedTable> createState() => _DetailedTableState();
 }
 
-class _PhoneDetailedTableState extends State<PhoneDetailedTable> {
+class _DetailedTableState extends State<DetailedTable> {
   final ScrollController _scroll = ScrollController();
-  double _cellW = PhoneDetailedTable.minCellW;
+  double _cellW = DetailedTable.minCellW;
 
   @override
   void initState() {
@@ -548,7 +548,7 @@ class _PhoneDetailedTableState extends State<PhoneDetailedTable> {
     if (focus == null) return;
     final idx = widget.week.periods.indexOf(focus);
     if (idx <= 0) return;
-    final step = _cellW + PhoneDetailedTable.gap;
+    final step = _cellW + DetailedTable.gap;
     final target = ((idx - 1) * step)
         .clamp(0.0, _scroll.position.maxScrollExtent);
     _scroll.jumpTo(target);
@@ -562,12 +562,12 @@ class _PhoneDetailedTableState extends State<PhoneDetailedTable> {
     return LayoutBuilder(builder: (context, constraints) {
       final width =
           constraints.maxWidth.isFinite ? constraints.maxWidth : 390.0;
-      const gutterW = PhoneDetailedTable.gutterW;
-      const gap = PhoneDetailedTable.gap;
+      const gutterW = DetailedTable.gutterW;
+      const gap = DetailedTable.gap;
       final n = math.max(1, w.periods.length);
       final viewport = width - gutterW - gap;
       final fitW = ((viewport - gap * (n - 1)) / n).floorToDouble();
-      final cellW = math.max(PhoneDetailedTable.minCellW, fitW);
+      final cellW = math.max(DetailedTable.minCellW, fitW);
       _cellW = cellW;
       final rowH = 84 * widget.textScale;
       final headH = 40 * widget.textScale;

@@ -67,7 +67,7 @@ const Set<String> globalConfigKeys = {
   'narrow_tabs',
   'timetable_view',
   'timetable_list_style',
-  'timetable_phone_table',
+  'timetable_table_style',
   'marks_sort',
   // Onboarding & legal (3)
   'disclaimer_accepted',

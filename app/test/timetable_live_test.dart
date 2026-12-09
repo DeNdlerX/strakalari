@@ -149,16 +149,16 @@ void main() {
     }
 
     final sideways = find.descendant(
-        of: find.byType(PhoneFitTable),
+        of: find.byType(CompactTable),
         matching: find.byWidgetPredicate((w) =>
             w is SingleChildScrollView && w.scrollDirection == Axis.horizontal));
 
     await pumpWith(9);
-    expect(find.byType(PhoneFitTable), findsOneWidget);
+    expect(find.byType(CompactTable), findsOneWidget);
     expect(sideways, findsNothing);
     final cellW = tester.getSize(find.ancestor(
             of: find.text('9'), matching: find.byType(SizedBox)).first).width;
-    expect(cellW, greaterThanOrEqualTo(PhoneFitTable.minCellW));
+    expect(cellW, greaterThanOrEqualTo(CompactTable.minCellW));
     expect(tester.getRect(find.text('9')).right, lessThanOrEqualTo(390));
 
     await pumpWith(14);
@@ -179,7 +179,7 @@ void main() {
     final s = AppState(
       configData: {
         'tutorials_done': ['intro', 'timetable'],
-        'timetable_phone_table': 'detailed',
+        'timetable_table_style': 'detailed',
       },
       data: {
         'timetable': {
@@ -211,16 +211,60 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.byType(PhoneDetailedTable), findsOneWidget);
+    expect(find.byType(DetailedTable), findsOneWidget);
     final scrollable = tester.state<ScrollableState>(find
         .descendant(
-            of: find.byType(PhoneDetailedTable),
+            of: find.byType(DetailedTable),
             matching: find.byType(Scrollable))
         .first);
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
     // 13:10 is in period 6: the table opens scrolled past the morning.
     expect(scrollable.position.pixels, greaterThan(0));
     expect(find.text('Predmet6'), findsOneWidget);
+  });
+
+  testWidgets('the detailed table is the same on a wide screen',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = const Size(1280, 900);
+    final s = AppState(
+      configData: {
+        'tutorials_done': ['intro', 'timetable'],
+        'timetable_table_style': 'detailed',
+      },
+      data: {
+        'timetable': {
+          '12.10.2026': [
+            for (var p = 1; p <= 6; p++)
+              {'subject': 'Predmet$p', 'time': '$p (8:00 - 8:45)'},
+          ],
+        },
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStateProvider.overrideWith(() => FixedAppStateController(s)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: LiveTimetableView(
+              tokens: AppTokens.dark(),
+              now: DateTime(2026, 10, 12, 7, 0),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(DetailedTable), findsOneWidget);
+    // Six periods fit 1280 px: nothing to scroll.
+    final scrollable = tester.state<ScrollableState>(find
+        .descendant(
+            of: find.byType(DetailedTable), matching: find.byType(Scrollable))
+        .first);
+    expect(scrollable.position.maxScrollExtent, 0);
   });
 
   // Checkpoint B BR3-M2: `timetable.py` GAP = 4 between the cells of a row,
@@ -270,10 +314,10 @@ void main() {
           .widgetList<Row>(find.byType(Row))
           .where((r) => r.spacing == 4)
           .toList();
-      // Header row and the lesson row: one slot per period (plus the
-      // day gutter on a wide screen).
-      final perRow = narrow ? 4 : 5;
-      expect(gapped.where((r) => r.children.length == perRow).length,
+      // Header row and the lesson row: one slot per period, on every
+      // screen size (the day column sits beside them).
+      expect(find.byType(CompactTable), findsOneWidget);
+      expect(gapped.where((r) => r.children.length == 4).length,
           greaterThanOrEqualTo(2));
     });
   }
@@ -376,7 +420,7 @@ void main() {
       final s = weekState(DateTime(2026, 10, 12));
       await pumpPhone(tester, s, DateTime(2026, 10, 12, 10, 0));
 
-      expect(find.byType(PhoneFitTable), findsOneWidget);
+      expect(find.byType(CompactTable), findsOneWidget);
       expect(find.text(Strings.get('legend_now')), findsNothing);
       final thisWeek = find.widgetWithText(TextButton, Strings.get('this_week'));
       expect(thisWeek, findsNothing);

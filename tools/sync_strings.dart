@@ -41,7 +41,7 @@ const Map<String, String> _mobileCs = {
   'session_busy':
       'Právě probíhá jiná obnova nebo odesílání. Zkuste to za chvíli.',
   'tut_tt_weeks_body':
-      'Šipkami přecházíte mezi týdny, „Tento týden“ vás vrátí zpět. Nahoře přepnete tabulku a seznam; v nabídce ⋮ je stálý rozvrh bez změn. Jak tabulka a seznam vypadají, zvolíte v Nastavení → Vzhled.',
+      'Šipkami přecházíte mezi týdny, „Tento týden“ vás vrátí zpět. Tabulku a seznam přepnete nahoře, stálý rozvrh najdete pod ⋮.',
   'update_store_managed': 'Aktualizace instaluje obchod s aplikacemi.',
 };
 
@@ -58,7 +58,7 @@ const Map<String, String> _mobileEn = {
       'You can stop everything at any time with Pause automation in Activity or Settings.',
   'session_busy': 'Another refresh or submit is running. Try again shortly.',
   'tut_tt_weeks_body':
-      'Use the arrows to move between weeks; “This week” jumps back. Switch table/list at the top; the ⋮ menu has the stable timetable without changes. Pick how the table and list look in Settings → Appearance.',
+      'Use the arrows to move between weeks; “This week” jumps back. Switch grid/list at the top; the stable timetable is under ⋮.',
   'update_store_managed': 'Updates are managed by the app store.',
 };
 

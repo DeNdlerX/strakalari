@@ -166,12 +166,9 @@ const Map<String, Object> canonicalDefaults = {
   // excuse (one message each) instead of one whole-day / range excuse.
   'excuse_day_per_lesson': false,
   'timetable_view': 'table',
-  // Timetable list: one day as a timeline ("day") or the whole week
-  // with collapsible days ("week").
+  // Timetable list: "day" or "week"; table: "compact" or "detailed".
   'timetable_list_style': 'day',
-  // Phone timetable table: the whole week on the screen ("fit") or
-  // full names scrolling sideways ("detailed").
-  'timetable_phone_table': 'fit',
+  'timetable_table_style': 'compact',
   'compact_density': false,
   // Phone bottom bar: the screens before "Více" (empty = the default ones).
   'narrow_tabs': [],
@@ -401,11 +398,11 @@ List<String> validateConfig(Map<String, Object?> data) {
         "'timetable_list_style' must be 'day' or 'week', "
         'got ${_repr(data['timetable_list_style'])}.');
   }
-  if (!['fit', 'detailed']
-      .contains('${data['timetable_phone_table'] ?? 'fit'}')) {
+  if (!['compact', 'detailed']
+      .contains('${data['timetable_table_style'] ?? 'compact'}')) {
     problems.add(
-        "'timetable_phone_table' must be 'fit' or 'detailed', "
-        'got ${_repr(data['timetable_phone_table'])}.');
+        "'timetable_table_style' must be 'compact' or 'detailed', "
+        'got ${_repr(data['timetable_table_style'])}.');
   }
   if (!['auto', 'grade', 'percent']
       .contains('${data['marks_scale'] ?? 'auto'}')) {

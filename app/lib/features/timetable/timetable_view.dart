@@ -15,13 +15,11 @@ import 'timetable_tables.dart';
 /// Timetable (Rozvrh) screen — port of `views/timetable.py`.
 ///
 /// Week navigation with a table (days down, periods across) or a list.
-/// Phones get a compact header and their own tables: the whole week on
-/// the screen (default) or full names scrolling sideways
-/// (`timetable_phone_table`). The list is one day as a timeline or the
-/// whole week with collapsible days (`timetable_list_style`). Wider
-/// screens keep the stretched grid with the legend. Tapping a lesson
-/// opens its detail. Stateless; state lives in [TimetableController]
-/// via [ListenableBuilder].
+/// The table is compact or detailed (`timetable_table_style`), the list
+/// one day or the whole week (`timetable_list_style`), on every screen
+/// size. Phones get a compact header; wider screens the button row and
+/// the legend. Tapping a lesson opens its detail. Stateless; state lives
+/// in [TimetableController] via [ListenableBuilder].
 class TimetableView extends StatelessWidget {
   final TimetableController controller;
   final AppTokens tokens;
@@ -46,13 +44,9 @@ class TimetableView extends StatelessWidget {
     this.tip,
   });
 
-  static const double gutterW = 72;
   /// OS text size (Android font size, Windows "Make text bigger"): the
   /// row and header heights grow with it, or the cells' text overflows.
   static double _textScale = 1.0;
-  static double get rowH => 68 * _textScale;
-  static double get headerH => 38 * _textScale;
-  static const double gap = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -127,27 +121,34 @@ class TimetableView extends StatelessWidget {
             week: week,
             onOpen: open,
             textScale: _textScale);
+    Widget table;
+    if (week.periods.isEmpty) {
+      table = _card(Text(Strings.get('no_lessons_today'),
+          style: TextStyle(color: t.faint, fontSize: t.fsBody)));
+    } else if (c.tableStyle == 'detailed') {
+      table = DetailedTable(
+          key: ValueKey('tt-detailed-${isoDay(current)}-$showStable'),
+          controller: c,
+          tok: t,
+          week: week,
+          onOpen: open,
+          textScale: _textScale);
+    } else {
+      table = CompactTable(
+          controller: c,
+          tok: t,
+          week: week,
+          onOpen: open,
+          textScale: _textScale);
+    }
+    final changes = isTable && !showStable
+        ? [
+            const SizedBox(height: 16),
+            WeekChangesCard(
+                controller: c, tok: t, weekDays: weekDays, onOpen: open),
+          ]
+        : const <Widget>[];
     if (narrow) {
-      Widget table;
-      if (week.periods.isEmpty) {
-        table = _card(Text(Strings.get('no_lessons_today'),
-            style: TextStyle(color: t.faint, fontSize: t.fsBody)));
-      } else if (c.phoneTable == 'detailed') {
-        table = PhoneDetailedTable(
-            key: ValueKey('tt-detailed-${isoDay(current)}-$showStable'),
-            controller: c,
-            tok: t,
-            week: week,
-            onOpen: open,
-            textScale: _textScale);
-      } else {
-        table = PhoneFitTable(
-            controller: c,
-            tok: t,
-            week: week,
-            onOpen: open,
-            textScale: _textScale);
-      }
       // Phone: one scrolling page; the body scrolls as a whole.
       return ListView(
         padding: EdgeInsets.zero,
@@ -164,11 +165,7 @@ class TimetableView extends StatelessWidget {
             anchorKey: 'tt_legend',
             child: isTable ? table : list,
           ),
-          if (isTable && !showStable) ...[
-            const SizedBox(height: 16),
-            WeekChangesCard(
-                controller: c, tok: t, weekDays: weekDays, onOpen: open),
-          ],
+          ...changes,
           const SizedBox(height: 24),
         ],
       );
@@ -181,18 +178,13 @@ class TimetableView extends StatelessWidget {
       anchorKey: 'tt_legend',
       child: _legend(),
     );
-    Widget content;
-    if (isTable) {
-      content = Expanded(
-          child: SingleChildScrollView(
-              child: _tableView(context, week, open)));
-    } else {
-      content = Expanded(
-          child: ListView(children: [
-        list,
+    final content = Expanded(
+      child: ListView(children: [
+        isTable ? table : list,
+        ...changes,
         const SizedBox(height: 24),
-      ]));
-    }
+      ]),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -509,273 +501,6 @@ class TimetableView extends StatelessWidget {
             Strings.get('note_label')),
         swatch(box(null, Border.all(color: t.text, width: 2)),
             Strings.get('legend_now')),
-      ],
-    );
-  }
-
-  /// The wide grid: days down, periods across, cells sharing the width.
-  Widget _tableView(BuildContext context, TtWeek week, TtOpen open) {
-    final c = controller;
-    if (week.periods.isEmpty) {
-      return _card(Text(Strings.get('no_lessons_today'),
-          style: TextStyle(color: tokens.faint, fontSize: tokens.fsBody)));
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxChars = c.cellChars(
-            constraints.maxWidth.isFinite ? constraints.maxWidth : 1240.0,
-            week.periods.length);
-        final headerCells = <Widget>[
-          SizedBox(width: gutterW, height: headerH),
-        ];
-        for (final p in week.periods) {
-          headerCells.add(Expanded(
-              child: _periodHeader(p, c.periodTime(week.weekDays, p),
-                  p == week.focusPeriod)));
-        }
-        final rows = <Widget>[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Row(spacing: gap, children: headerCells),
-          ),
-        ];
-        for (final day in week.days) {
-          final isToday = day == week.today;
-          final cells = <Widget>[
-            _dayGutter(day, isToday, gutterW),
-          ];
-          final span = c.daySpan(week.byDayPeriod[day]);
-          for (final period in week.periods) {
-            final focus =
-                isToday && period == week.focusPeriod ? week.focusKind : '';
-            cells.add(Expanded(
-                child: _gridCell(
-                    c.combinedCell(week.byDayPeriod[day]?[period]),
-                    day,
-                    focus,
-                    maxChars,
-                    open,
-                    inSpan: span.contains(period))));
-          }
-          rows.add(Container(
-            decoration: BoxDecoration(
-              color: isToday ? tintColor(tokens.text, 0.045) : null,
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-            ),
-            padding: const EdgeInsets.all(2),
-            child: Row(spacing: gap, children: cells),
-          ));
-        }
-        return Column(spacing: gap, children: rows);
-      },
-    );
-  }
-
-  Widget _periodHeader(int period, String timeLabel, bool active) {
-    final t = tokens;
-    return SizedBox(
-      height: headerH,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text('$period.',
-              style: TextStyle(
-                  color: t.text,
-                  fontSize: t.fsSmall,
-                  fontWeight: FontWeight.bold,
-                  decoration: active ? TextDecoration.underline : null,
-                  decorationColor: t.text,
-                  decorationThickness: 2)),
-          if (timeLabel.isNotEmpty)
-            Text(timeLabel,
-                style: TextStyle(color: t.faint, fontSize: t.fsTiny)),
-        ],
-      ),
-    );
-  }
-
-  Widget _dayGutter(DateTime day, bool isToday, double width) {
-    final t = tokens;
-    return Container(
-      width: width,
-      height: rowH,
-      decoration: BoxDecoration(
-        color: isToday ? t.text : t.surface,
-        borderRadius: BorderRadius.circular(t.radiusSm),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(dayName(day, Strings.lang, short: true),
-              style: TextStyle(
-                  color: isToday ? t.bg : t.text,
-                  fontSize: t.fsSection,
-                  fontWeight: FontWeight.bold)),
-          Text(czDay(day),
-              style: TextStyle(
-                  color: isToday ? t.bg : t.faint, fontSize: t.fsTiny)),
-        ],
-      ),
-    );
-  }
-
-  Widget _gridCell(Map<String, Object?>? raw, DateTime day, String focus,
-      int maxChars, TtOpen open,
-      {bool inSpan = false}) {
-    final c = controller;
-    final t = tokens;
-    if (raw == null) {
-      if (!inSpan) return SizedBox(height: rowH);
-      return Container(
-        height: rowH,
-        decoration: BoxDecoration(
-          color: t.surface,
-          border: Border.all(color: t.border),
-          borderRadius: BorderRadius.circular(t.radiusSm),
-        ),
-      );
-    }
-    final look = c.look(raw, day);
-    final subject = c.cellSubject(
-        raw, look.parsed.subject.isEmpty ? '?' : look.parsed.subject, maxChars);
-    final barColor = ttStatusColor(t, look.bar);
-    Color? fill;
-    switch (look.fill) {
-      case 'accent':
-        fill = ttChangeFill(t);
-      case 'bar':
-        fill = tintColor(barColor, 0.12);
-      case 'card':
-        fill = t.card;
-      case 'none':
-        fill = Colors.transparent;
-    }
-    Border? frame;
-    List<BoxShadow>? ring;
-    if (focus == 'now' && !look.cancelled) {
-      ring = ttNowRing(t);
-    } else if (focus == 'next') {
-      frame = Border.all(color: t.muted);
-    } else if (look.cancelled) {
-      frame = Border.all(color: t.border);
-    } else if (look.fill == 'accent') {
-      frame = Border.all(color: ttChangeLine(t));
-    }
-    return Tooltip(
-      message: look.tooltip,
-      child: InkWell(
-        onTap: () => open(raw, day),
-        borderRadius: BorderRadius.circular(t.radiusSm),
-        child: Container(
-          height: rowH,
-          decoration: BoxDecoration(
-              color: fill,
-              border: frame,
-              boxShadow: ring,
-              borderRadius: BorderRadius.circular(t.radiusSm)),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              if (look.bar.isNotEmpty)
-                Container(
-                    width: 3,
-                    height: rowH - 16,
-                    decoration: BoxDecoration(
-                        color: barColor,
-                        borderRadius: BorderRadius.circular(2))),
-              if (look.bar.isNotEmpty) const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _subjectText(subject, look),
-                    _metaText(look),
-                    _tagRow(look),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _subjectText(String value, LessonLook look) {
-    final t = tokens;
-    Color color;
-    if (look.cancelled) {
-      color = t.faint;
-    } else if (look.changed.contains('subject') ||
-        look.changed.contains('added')) {
-      color = t.accent;
-    } else {
-      color = t.text;
-    }
-    return Text(value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-            color: color,
-            fontSize: t.fsBody,
-            fontWeight: FontWeight.bold,
-            decoration: look.cancelled ? TextDecoration.lineThrough : null,
-            decorationColor: t.faint));
-  }
-
-  Widget _metaText(LessonLook look) {
-    final t = tokens;
-    final room = look.parsed.room;
-    final surname = teacherSurname(look.parsed.teacher);
-    if (room.isEmpty && surname.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Text.rich(
-      TextSpan(children: [
-        if (room.isNotEmpty)
-          TextSpan(
-              text: room,
-              style: TextStyle(
-                  color: look.changed.contains('room') ? t.accent : t.muted,
-                  fontWeight: FontWeight.w600)),
-        if (room.isNotEmpty && surname.isNotEmpty)
-          TextSpan(text: ' · ', style: TextStyle(color: t.faint)),
-        if (surname.isNotEmpty)
-          TextSpan(
-              text: surname,
-              style: TextStyle(
-                  color: look.changed.contains('teacher')
-                      ? t.accent
-                      : t.faint)),
-      ]),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: t.fsTiny),
-    );
-  }
-
-  Widget _tagRow(LessonLook look) {
-    final t = tokens;
-    final note = look.diff.note.isNotEmpty && !look.diff.isChange;
-    if (look.tag.isEmpty && !note) return const SizedBox.shrink();
-    return Row(
-      children: [
-        if (look.tag.isNotEmpty)
-          Expanded(
-              child: Text(look.tag,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: ttStatusColor(t, look.tagColor),
-                      fontSize: t.fsTiny,
-                      fontWeight: FontWeight.w600))),
-        if (note)
-          Container(
-              width: 6,
-              height: 6,
-              decoration:
-                  BoxDecoration(color: t.yellow, shape: BoxShape.circle)),
       ],
     );
   }

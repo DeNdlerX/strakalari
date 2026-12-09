@@ -72,7 +72,7 @@ class LessonDetail {
 /// Week grouping, week navigation (stepping from live state so rapid
 /// clicks never lose a week), the stable-template view, grid/list
 /// toggle, the shared lesson look, focus period and the detail data
-/// all live here. Rendering sizes come from the view via [cellChars].
+/// all live here.
 class TimetableController extends ChangeNotifier {
 TimetableController();
 
@@ -102,9 +102,9 @@ TimetableController();
   /// or `week` (every day, collapsible).
   String listStyle = 'day';
 
-  /// Phone table (`timetable_phone_table`): `fit` (the whole week on
-  /// the screen) or `detailed` (full names, scrolls sideways).
-  String phoneTable = 'fit';
+  /// Table style (`timetable_table_style`): `compact` (fits the
+  /// width, short names) or `detailed` (full names, may scroll sideways).
+  String tableStyle = 'compact';
 
   /// Day cards folded open (`tt:<iso>` keys).
   final Map<String, bool> expandedDays = {};
@@ -334,20 +334,6 @@ TimetableController();
     final short = '${raw['subject_short'] ?? ''}'.trim();
     if (short.isNotEmpty && short != full) return short;
     return abbrev(full);
-  }
-
-  /// Roughly how many bold characters fit on one line of a grid cell —
-  /// like `timetable._cell_chars`.
-  int cellChars(double widthPx, int periods) {
-    final width = widthPx > 0 ? widthPx : 1240.0;
-    const chrome = 100 + 2 * 24;
-    const gutter = 72;
-    const gap = 4;
-    final usable =
-        width - chrome - gutter - gap * (periods > 0 ? periods : 1);
-    final cell = usable / (periods > 0 ? periods : 1);
-    final chars = ((cell - 24) / 7.5).truncate();
-    return chars < 3 ? 3 : chars;
   }
 
   // -- focus -----------------------------------------------------------------------------

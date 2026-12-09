@@ -259,14 +259,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      // Table structure: find LayoutBuilder's Column containing header + 2 day rows
-      // The grid has 3 rows: Header, Monday, Tuesday.
-      // Monday has gutter + 2 period cells (all Expanded).
-      // Tuesday has gutter + 1 period cell + 1 free blank SizedBox.
+      // The compact table: a header with periods 1 and 2, then a row for
+      // Monday (two lessons) and Tuesday (one lesson, then nothing).
       expect(find.text('Po'), findsOneWidget);
       expect(find.text('Út'), findsOneWidget);
-      expect(find.text('1.'), findsOneWidget);
-      expect(find.text('2.'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
       expect(find.textContaining('Novák'), findsOneWidget);
       expect(find.textContaining('Svobodová'), findsOneWidget);
     });
