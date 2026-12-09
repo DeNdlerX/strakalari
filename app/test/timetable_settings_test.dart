@@ -19,16 +19,23 @@ void main() {
       c.settingsOpen = true;
       await build();
 
-      Future<void> pick(String field, String option) async {
-        await t.tap(find.byKey(ValueKey('settings:$field')));
-        await t.pumpAndSettle();
-        await t.tap(find.text(Strings.get(option)).last);
-        await t.pumpAndSettle();
-      }
+      bool selected(String key) => t
+          .getSemantics(find.byKey(ValueKey('settings:$key')))
+          .flagsCollection
+          .isSelected
+          .toBoolOrNull() == true;
 
-      await pick('tt_table', 'tt_table_detailed');
+      expect(find.text(Strings.get('tt_table_compact')), findsOneWidget);
+      expect(selected('timetable_table_style:compact'), isTrue);
+      expect(selected('timetable_list_style:day'), isTrue);
+
+      await t.tap(find.byKey(
+          const ValueKey('settings:timetable_table_style:detailed')));
+      await t.pump();
       expect(c.get('timetable_table_style'), 'detailed');
-      await pick('tt_list', 'tt_list_week');
+      await t.tap(
+          find.byKey(const ValueKey('settings:timetable_list_style:week')));
+      await t.pump();
       expect(c.get('timetable_list_style'), 'week');
     });
   }

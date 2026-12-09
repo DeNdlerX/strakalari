@@ -44,41 +44,6 @@ extension _SettingsAppSections on SettingsView {
                   onChanged?.call();
                 },
               ),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('settings:tt_table'),
-                decoration:
-                    InputDecoration(labelText: Strings.get('tt_table_setting')),
-                initialValue: '${c.get('timetable_table_style', 'compact')}' ==
-                        'detailed'
-                    ? 'detailed'
-                    : 'compact',
-                items: [
-                  DropdownMenuItem(
-                      value: 'compact',
-                      child: Text(Strings.get('tt_table_compact'))),
-                  DropdownMenuItem(
-                      value: 'detailed',
-                      child: Text(Strings.get('tt_table_detailed'))),
-                ],
-                onChanged: (v) =>
-                    c.save({'timetable_table_style': v ?? 'compact'}),
-              ),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('settings:tt_list'),
-                decoration:
-                    InputDecoration(labelText: Strings.get('tt_list_setting')),
-                initialValue:
-                    '${c.get('timetable_list_style', 'day')}' == 'week'
-                        ? 'week'
-                        : 'day',
-                items: [
-                  DropdownMenuItem(
-                      value: 'day', child: Text(Strings.get('tt_list_day'))),
-                  DropdownMenuItem(
-                      value: 'week', child: Text(Strings.get('tt_list_week'))),
-                ],
-                onChanged: (v) => c.save({'timetable_list_style': v ?? 'day'}),
-              ),
               SwitchListTile(
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
@@ -92,6 +57,7 @@ extension _SettingsAppSections on SettingsView {
           ),
         ),
       ),
+      _timetableCard(context),
       // Only phones and small windows have a bottom bar.
       if (narrow) _barTabsCard(context),
       Card(
@@ -127,6 +93,69 @@ extension _SettingsAppSections on SettingsView {
         ),
       ),
     ];
+  }
+
+  /// Which timetable table and list to use, picked from two drawings.
+  Widget _timetableCard(BuildContext context) {
+    final c = controller;
+    final tok = AppTokens.of(Theme.of(context).brightness);
+    final table = '${c.get('timetable_table_style', 'compact')}' == 'detailed'
+        ? 'detailed'
+        : 'compact';
+    final list =
+        '${c.get('timetable_list_style', 'day')}' == 'week' ? 'week' : 'day';
+    Widget caption(String text) => Text(text,
+        style: TextStyle(
+            color: tok.muted,
+            fontSize: tok.fsSmall,
+            fontWeight: FontWeight.w600));
+    // Capped so the drawings keep their shape on a wide window.
+    Widget pick(String key, String current, List<(String, String)> options) =>
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Row(
+              spacing: 10,
+              children: [
+                for (final (value, label) in options)
+                  Expanded(
+                    child: _LayoutTile(
+                      key: ValueKey('settings:$key:$value'),
+                      label: label,
+                      preview: _LayoutPreview(value, tok),
+                      selected: value == current,
+                      tok: tok,
+                      onTap: () => c.save({key: value}),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          spacing: 10,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CardTitle(Strings.get('timetable_title')),
+            caption(Strings.get('view_table')),
+            pick('timetable_table_style', table, [
+              ('compact', Strings.get('tt_table_compact')),
+              ('detailed', Strings.get('tt_table_detailed')),
+            ]),
+            const SizedBox(height: 4),
+            caption(Strings.get('view_list')),
+            pick('timetable_list_style', list, [
+              ('day', Strings.get('tt_list_day')),
+              ('week', Strings.get('tt_list_week')),
+            ]),
+          ],
+        ),
+      ),
+    );
   }
 
   static const Map<String, IconData> _barRouteIcons = {
@@ -665,5 +694,199 @@ extension _SettingsAppSections on SettingsView {
         ),
       ),
     ];
+  }
+}
+
+/// One choice in the Rozvrh card: a drawing of the layout and its name.
+class _LayoutTile extends StatelessWidget {
+  final String label;
+  final Widget preview;
+  final bool selected;
+  final AppTokens tok;
+  final VoidCallback onTap;
+
+  const _LayoutTile({
+    super.key,
+    required this.label,
+    required this.preview,
+    required this.selected,
+    required this.tok,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+          decoration: BoxDecoration(
+            color: selected ? tintColor(tok.accent, 0.10) : null,
+            border: Border.all(
+                color: selected ? tok.accent : tok.border, width: 1.5),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              Container(
+                height: 64,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                    color: tok.bg, borderRadius: BorderRadius.circular(8)),
+                child: preview,
+              ),
+              const SizedBox(height: 8),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: selected ? tok.text : tok.muted,
+                      fontSize: tok.fsBody,
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tiny drawing of a timetable layout: `compact`, `detailed`, `day`
+/// or `week`. The blue block is a changed lesson, as in the timetable.
+class _LayoutPreview extends StatelessWidget {
+  final String kind;
+  final AppTokens tok;
+  const _LayoutPreview(this.kind, this.tok);
+
+  Widget _block({double h = double.infinity, Color? color, double r = 2}) =>
+      Container(
+        height: h,
+        decoration: BoxDecoration(
+            color: color ?? tok.border, borderRadius: BorderRadius.circular(r)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final line = tintColor(tok.faint, 0.7);
+    final blue = tintColor(tok.accent, 0.5);
+    switch (kind) {
+      case 'compact':
+        // Five days of six short cells, all on the screen.
+        return Column(
+          spacing: 3,
+          children: [
+            for (var day = 0; day < 5; day++)
+              Expanded(
+                child: Row(
+                  spacing: 3,
+                  children: [
+                    for (var p = 0; p < 6; p++)
+                      Expanded(
+                          child: _block(
+                              color: day == 2 && p == 1 ? blue : null)),
+                  ],
+                ),
+              ),
+          ],
+        );
+      case 'detailed':
+        // Fewer, wider cells with a name and a line under it; the last
+        // column runs off the edge.
+        Widget cell(bool changed) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: BoxDecoration(
+                  color: changed ? blue : tok.border,
+                  borderRadius: BorderRadius.circular(3)),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  FractionallySizedBox(
+                      widthFactor: 0.8, child: _block(h: 4, color: line)),
+                  FractionallySizedBox(
+                      widthFactor: 0.5, child: _block(h: 3, color: line)),
+                ],
+              ),
+            );
+        return Column(
+          spacing: 3,
+          children: [
+            for (var day = 0; day < 3; day++)
+              Expanded(
+                child: Row(
+                  spacing: 3,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: cell(day == 1)),
+                    Expanded(flex: 5, child: cell(false)),
+                    Expanded(flex: 2, child: cell(false)),
+                  ],
+                ),
+              ),
+          ],
+        );
+      case 'day':
+        // The day strip, then one day's lessons along a line.
+        return Column(
+          spacing: 4,
+          children: [
+            Row(
+              spacing: 3,
+              children: [
+                for (var d = 0; d < 5; d++)
+                  Expanded(
+                      child: _block(
+                          h: 10, r: 3, color: d == 2 ? tok.text : null)),
+              ],
+            ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 10,
+                    child: Center(child: Container(width: 2, color: tok.border)),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Column(
+                      spacing: 3,
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          Expanded(
+                              child: _block(
+                                  r: 3, color: i == 1 ? blue : null)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      default:
+        // Two folded days, then an open one with its lessons.
+        return Column(
+          spacing: 3,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _block(h: 7, r: 3),
+            _block(h: 7, r: 3),
+            const SizedBox(height: 1),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                  widthFactor: 0.4, child: _block(h: 4, color: line)),
+            ),
+            Expanded(child: _block(r: 3, color: blue)),
+            Expanded(child: _block(r: 3)),
+          ],
+        );
+    }
   }
 }
