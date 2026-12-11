@@ -43,9 +43,16 @@ Color ttChangeLine(Tokens t) => tintColor(t.accent, t.isDark ? 0.55 : 0.45);
 /// Outline of a cancelled lesson (drawn dashed).
 Color ttDashColor(Tokens t) => t.isDark ? const Color(0xFF3A4252) : const Color(0xFFB4C0D2);
 
+/// How far the ring around the lesson running now reaches outside it.
+const double ttNowRingWidth = 2;
+
 /// The ring around the lesson running now.
 List<BoxShadow> ttNowRing(Tokens t) =>
-    [BoxShadow(color: t.text, spreadRadius: 2, blurRadius: 0)];
+    [BoxShadow(color: t.text, spreadRadius: ttNowRingWidth, blurRadius: 0)];
+
+/// Room in a scrolling table so the ring of a lesson at its edge isn't cut.
+const EdgeInsets ttNowRingRoom = EdgeInsets.fromLTRB(
+    ttNowRingWidth, 0, ttNowRingWidth, ttNowRingWidth);
 
 /// A small tinted label: `Suplování`, `Absence`, `2× Odpadá`.
 class TtChip extends StatelessWidget {

@@ -400,6 +400,7 @@ class _CompactTableState extends State<CompactTable> {
               ? SingleChildScrollView(
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,
+                  padding: ttNowRingRoom,
                   child: body)
               : body,
         ),
@@ -612,7 +613,7 @@ class _DetailedTableState extends State<DetailedTable> {
       const gutterW = DetailedTable.gutterW;
       const gap = DetailedTable.gap;
       final n = math.max(1, w.periods.length);
-      final viewport = width - gutterW - gap;
+      final viewport = width - gutterW - gap - ttNowRingRoom.horizontal;
       final fitW = ((viewport - gap * (n - 1)) / n).floorToDouble();
       final cellW = math.max(DetailedTable.minCellW, fitW);
       _cellW = cellW;
@@ -685,6 +686,7 @@ class _DetailedTableState extends State<DetailedTable> {
                     SingleChildScrollView(
                       controller: _scroll,
                       scrollDirection: Axis.horizontal,
+                      padding: ttNowRingRoom,
                       child: Column(
                           spacing: gap,
                           crossAxisAlignment: CrossAxisAlignment.start,

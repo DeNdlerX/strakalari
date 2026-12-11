@@ -221,6 +221,7 @@ void main() {
     // 13:10 is in period 6: the table opens scrolled past the morning.
     expect(scrollable.position.pixels, greaterThan(0));
     expect(find.text('Predmet6'), findsOneWidget);
+    expectRingInside(tester, find.byType(DetailedTable));
   });
 
   testWidgets('phone compact table scrolls sideways to the running lesson',
@@ -277,6 +278,7 @@ void main() {
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
     // 13:10 is in period 6: the table opens scrolled past the morning.
     expect(scrollable.position.pixels, greaterThan(0));
+    expectRingInside(tester, find.byType(CompactTable));
   });
 
   testWidgets('the detailed table is the same on a wide screen',
@@ -564,4 +566,18 @@ class FixedAppStateController extends AppStateController {
 
   @override
   AppState build() => fixed;
+}
+
+/// The ring around the running lesson, on the table's last row, isn't cut
+/// off by the table's sideways scroll view.
+void expectRingInside(WidgetTester tester, Finder table) {
+  final ring = find.descendant(
+      of: table,
+      matching: find.byWidgetPredicate((w) =>
+          w is Container &&
+          w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).boxShadow != null));
+  final view = find.descendant(of: table, matching: find.byType(Scrollable));
+  final ringRect = tester.getRect(ring).inflate(2);
+  expect(ringRect.bottom, lessThanOrEqualTo(tester.getRect(view.first).bottom));
 }
