@@ -47,12 +47,18 @@ const Set<String> phoneConfigKeys = {
   'holidays',
   'forced_school_days',
   'language',
+  'theme',
   'use_strava',
   // The morning brief's queue goes along (morning_brief.dart).
   'morning_brief_enabled',
   'morning_brief_time',
   'morning_brief_items',
 };
+
+/// Whether the widgets draw dark: they follow the app's own theme
+/// (config `theme`, dark by default), not the phone's dark mode.
+bool widgetDark(Map<String, Object?>? config) =>
+    '${config?['theme'] ?? 'dark'}'.trim().toLowerCase() != 'light';
 
 /// A lesson known only by its start (the stable timetable has no end times).
 const int _lessonMin = 45;
@@ -854,6 +860,7 @@ Map<String, Object?> buildWidgetPayload(
       lang: lang,
     ),
     'days': out,
+    'dark': widgetDark(config),
   };
 }
 
@@ -954,6 +961,7 @@ Map<String, Object?> buildLunchesWidgetPayload(
     'count_few': t('widget_lunches_count_few', lang: effectiveLang),
     'count_many': t('widget_lunches_count_many', lang: effectiveLang),
     'limit': effectiveLimit,
+    'dark': widgetDark(config),
   };
   if (!stravaOn) {
     return {

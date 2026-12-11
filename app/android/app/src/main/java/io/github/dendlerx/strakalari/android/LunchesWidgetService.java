@@ -30,6 +30,7 @@ public class LunchesWidgetService extends RemoteViewsService {
         private final Context context;
         private final List<JSONObject> rows = new ArrayList<>();
         private JSONObject payload;
+        private WidgetColors colors;
 
         Factory(Context context) {
             this.context = context;
@@ -66,7 +67,7 @@ public class LunchesWidgetService extends RemoteViewsService {
             if (position < 0 || position >= rows.size()) {
                 return null;
             }
-            return rowView(context, payload, rows.get(position));
+            return rowView(context, colors, payload, rows.get(position));
         }
 
         @Override
@@ -88,6 +89,7 @@ public class LunchesWidgetService extends RemoteViewsService {
             rows.clear();
             SharedPreferences prefs = LunchesWidgetProvider.prefs(context);
             payload = LunchesWidgetProvider.parsePayload(prefs);
+            colors = new WidgetColors(context, payload);
             rows.addAll(LunchesWidgetProvider.visibleItems(payload));
         }
     }
@@ -95,18 +97,19 @@ public class LunchesWidgetService extends RemoteViewsService {
     /** Android 12+: upcoming ordered lunches for {@code RemoteViews.setRemoteAdapter}. */
     @TargetApi(31)
     static RemoteViews.RemoteCollectionItems items(
-            Context context, JSONObject payload, List<JSONObject> visible) {
+            Context context, WidgetColors colors, JSONObject payload, List<JSONObject> visible) {
         RemoteViews.RemoteCollectionItems.Builder b =
                 new RemoteViews.RemoteCollectionItems.Builder()
                         .setHasStableIds(false)
                         .setViewTypeCount(1);
         for (int i = 0; i < visible.size(); i++) {
-            b.addItem(i, rowView(context, payload, visible.get(i)));
+            b.addItem(i, rowView(context, colors, payload, visible.get(i)));
         }
         return b.build();
     }
 
-    static RemoteViews rowView(Context context, JSONObject payload, JSONObject item) {
+    static RemoteViews rowView(
+            Context context, WidgetColors colors, JSONObject payload, JSONObject item) {
         RemoteViews rv = new RemoteViews(
                 context.getPackageName(), R.layout.lunches_widget_item);
         boolean isToday = LunchesWidgetProvider.isoDay(0).equals(item.optString("iso", ""));
@@ -114,17 +117,18 @@ public class LunchesWidgetService extends RemoteViewsService {
         String meal = item.optString("meal", "");
         String soup = item.optString("soup", "");
 
-        rv.setInt(R.id.lunches_item_root, "setBackgroundResource",
-                isToday ? R.drawable.widget_item_focus_bg : R.drawable.widget_item_bg);
-        WidgetColors.background(context, rv, R.id.lunches_item_bar, isToday
+        colors.rowBackground(rv, R.id.lunches_item_root, isToday);
+        colors.background(rv, R.id.lunches_item_bar, isToday
                 ? R.color.strakalari_widget_accent : R.color.strakalari_widget_bar_excused);
         rv.setTextViewText(R.id.lunches_item_day, day);
-        WidgetColors.text(context, rv, R.id.lunches_item_day, isToday
+        colors.text(rv, R.id.lunches_item_day, isToday
                 ? R.color.strakalari_widget_focus_text : R.color.strakalari_widget_period);
         rv.setTextViewText(R.id.lunches_item_meal, meal);
+        colors.text(rv, R.id.lunches_item_meal, R.color.strakalari_widget_text);
 
         if (!soup.isEmpty()) {
             rv.setTextViewText(R.id.lunches_item_soup, soup);
+            colors.text(rv, R.id.lunches_item_soup, R.color.strakalari_widget_muted);
             rv.setViewVisibility(R.id.lunches_item_soup, View.VISIBLE);
         } else {
             rv.setViewVisibility(R.id.lunches_item_soup, View.GONE);

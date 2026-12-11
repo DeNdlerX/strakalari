@@ -130,7 +130,7 @@ void main() {
                 m['config'] == null ? null : strMap(m['config']),
             now: m['now'] as DateTime?,
             lang: opts['lang'] as String?,
-          );
+          )..remove('dark'); // the app's theme: newer than the Python version
         default:
           fail('unknown parity fn $fn');
       }

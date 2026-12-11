@@ -219,6 +219,17 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_day_subtitle, subtitle);
         views.setTextViewText(R.id.widget_empty, empty);
 
+        WidgetColors colors = new WidgetColors(context, payload);
+        colors.cardBackground(views, R.id.widget_root);
+        for (int btn : new int[] {R.id.widget_prev_btn, R.id.widget_next_btn}) {
+            colors.drawable(views, btn, R.drawable.widget_nav_btn_bg,
+                    R.drawable.widget_nav_btn_bg_light, R.drawable.widget_nav_btn_bg_dark);
+            colors.text(views, btn, R.color.strakalari_widget_nav_text);
+        }
+        colors.text(views, R.id.widget_day_title, R.color.strakalari_widget_text);
+        colors.text(views, R.id.widget_day_subtitle, R.color.strakalari_widget_muted);
+        colors.text(views, R.id.widget_empty, R.color.strakalari_widget_muted);
+
         views.setOnClickPendingIntent(
                 R.id.widget_prev_btn, navBroadcast(context, widgetId, ACTION_PREV_DAY, 1));
         views.setOnClickPendingIntent(
@@ -235,7 +246,8 @@ public class TimetableWidgetProvider extends AppWidgetProvider {
 
         if (Build.VERSION.SDK_INT >= 31) {
             // The rows travel with the title: one update, nothing to re-send.
-            views.setRemoteAdapter(R.id.widget_list, TimetableWidgetService.items(context, day));
+            views.setRemoteAdapter(
+                    R.id.widget_list, TimetableWidgetService.items(context, colors, day));
         } else {
             Intent svc = new Intent(context, TimetableWidgetService.class);
             svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);

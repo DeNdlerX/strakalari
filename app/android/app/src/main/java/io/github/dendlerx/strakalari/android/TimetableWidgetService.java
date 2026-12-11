@@ -45,6 +45,7 @@ public class TimetableWidgetService extends RemoteViewsService {
         private final int widgetId;
         private final List<JSONObject> rows = new ArrayList<>();
         private int focus = -1;
+        private WidgetColors colors;
 
         Factory(Context context, int widgetId) {
             this.context = context;
@@ -81,7 +82,7 @@ public class TimetableWidgetService extends RemoteViewsService {
             if (position < 0 || position >= rows.size()) {
                 return null;
             }
-            return rowView(context, rows.get(position), position == focus);
+            return rowView(context, colors, rows.get(position), position == focus);
         }
 
         @Override
@@ -103,6 +104,7 @@ public class TimetableWidgetService extends RemoteViewsService {
             rows.clear();
             SharedPreferences prefs = TimetableWidgetProvider.prefs(context);
             JSONObject payload = TimetableWidgetProvider.parsePayload(prefs);
+            colors = new WidgetColors(context, payload);
             JSONObject day = payload != null
                     ? TimetableWidgetProvider.shownDay(prefs, payload, widgetId) : null;
             rows.addAll(rowsOf(day));
@@ -112,7 +114,8 @@ public class TimetableWidgetService extends RemoteViewsService {
 
     /** Android 12+: the day's rows for {@code RemoteViews.setRemoteAdapter}. */
     @TargetApi(31)
-    static RemoteViews.RemoteCollectionItems items(Context context, JSONObject day) {
+    static RemoteViews.RemoteCollectionItems items(
+            Context context, WidgetColors colors, JSONObject day) {
         List<JSONObject> rows = rowsOf(day);
         int focus = focusOf(rows, day);
         RemoteViews.RemoteCollectionItems.Builder b =
@@ -120,7 +123,7 @@ public class TimetableWidgetService extends RemoteViewsService {
                         .setHasStableIds(false)
                         .setViewTypeCount(2); // lesson and pause layouts
         for (int i = 0; i < rows.size(); i++) {
-            b.addItem(i, rowView(context, rows.get(i), i == focus));
+            b.addItem(i, rowView(context, colors, rows.get(i), i == focus));
         }
         return b.build();
     }
@@ -171,12 +174,17 @@ public class TimetableWidgetService extends RemoteViewsService {
     }
 
     /** One list row: a lesson, or an empty slot for a free period. */
-    static RemoteViews rowView(Context context, JSONObject item, boolean focused) {
+    static RemoteViews rowView(
+            Context context, WidgetColors colors, JSONObject item, boolean focused) {
         if ("pause".equals(item.optString("kind"))) {
             RemoteViews rv = new RemoteViews(
                     context.getPackageName(), R.layout.timetable_widget_pause_item);
             rv.setTextViewText(R.id.widget_item_period, item.optString("period", ""));
             rv.setTextViewText(R.id.widget_item_time, item.optString("time", ""));
+            colors.text(rv, R.id.widget_item_period, R.color.strakalari_widget_dim);
+            colors.text(rv, R.id.widget_item_time, R.color.strakalari_widget_dim);
+            colors.drawable(rv, R.id.widget_pause_box, R.drawable.widget_pause_slot_bg,
+                    R.drawable.widget_pause_slot_bg_light, R.drawable.widget_pause_slot_bg_dark);
             rv.setOnClickFillInIntent(R.id.widget_pause_root, new Intent());
             return rv;
         }
@@ -188,34 +196,35 @@ public class TimetableWidgetService extends RemoteViewsService {
         String badge = item.optString("badge", "");
         boolean cancelled = "cancelled".equals(status);
 
-        rv.setInt(R.id.widget_item_root, "setBackgroundResource",
-                focused ? R.drawable.widget_item_focus_bg : R.drawable.widget_item_bg);
+        colors.rowBackground(rv, R.id.widget_item_root, focused);
         rv.setTextViewText(R.id.widget_item_period, item.optString("period", ""));
-        WidgetColors.text(context, rv, R.id.widget_item_period, focused
+        colors.text(rv, R.id.widget_item_period, focused
                 ? R.color.strakalari_widget_focus_text : R.color.strakalari_widget_period);
         rv.setTextViewText(R.id.widget_item_time, item.optString("time", ""));
+        colors.text(rv, R.id.widget_item_time, R.color.strakalari_widget_time);
 
         rv.setTextViewText(R.id.widget_item_subject, item.optString("subject", "?"));
         rv.setInt(R.id.widget_item_subject, "setPaintFlags",
                 cancelled ? (Paint.ANTI_ALIAS_FLAG | Paint.STRIKE_THRU_TEXT_FLAG)
                         : Paint.ANTI_ALIAS_FLAG);
-        WidgetColors.text(context, rv, R.id.widget_item_subject,
+        colors.text(rv, R.id.widget_item_subject,
                 cancelled ? R.color.strakalari_widget_dim
                         : "change".equals(status) ? R.color.strakalari_widget_change_text
                         : R.color.strakalari_widget_text);
 
         if (!meta.isEmpty()) {
             rv.setTextViewText(R.id.widget_item_meta, meta);
+            colors.text(rv, R.id.widget_item_meta, R.color.strakalari_widget_muted);
             rv.setViewVisibility(R.id.widget_item_meta, View.VISIBLE);
         } else {
             rv.setViewVisibility(R.id.widget_item_meta, View.GONE);
         }
 
-        WidgetColors.background(context, rv, R.id.widget_item_bar, barColorFor(status, focused));
+        colors.background(rv, R.id.widget_item_bar, barColorFor(status, focused));
 
         if (!badge.isEmpty()) {
             rv.setTextViewText(R.id.widget_item_badge, badge);
-            WidgetColors.text(context, rv, R.id.widget_item_badge, badgeColorFor(status));
+            colors.text(rv, R.id.widget_item_badge, badgeColorFor(status));
             rv.setViewVisibility(R.id.widget_item_badge, View.VISIBLE);
         } else {
             rv.setViewVisibility(R.id.widget_item_badge, View.GONE);

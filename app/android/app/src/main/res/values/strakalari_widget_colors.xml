@@ -2,13 +2,13 @@
 <resources>
     <!-- Home-screen widgets on a light system theme (values-night/: dark),
          from the app's light palette (lib/shell/theme.dart). -->
-    <color name="strakalari_widget_bg">#FFFFFF</color>
-    <color name="strakalari_widget_border">#D8E0EC</color>
-    <color name="strakalari_widget_item_bg">#F1F4F9</color>
-    <color name="strakalari_widget_focus_bg">#E6EDFB</color>
-    <color name="strakalari_widget_nav_bg">#E7ECF4</color>
-    <color name="strakalari_widget_pause_bg">#F8FAFC</color>
-    <color name="strakalari_widget_pause_border">#DFE5EE</color>
+    <color name="strakalari_widget_bg">@color/strakalari_widget_light_bg</color>
+    <color name="strakalari_widget_border">@color/strakalari_widget_light_border</color>
+    <color name="strakalari_widget_item_bg">@color/strakalari_widget_light_item_bg</color>
+    <color name="strakalari_widget_focus_bg">@color/strakalari_widget_light_focus_bg</color>
+    <color name="strakalari_widget_nav_bg">@color/strakalari_widget_light_nav_bg</color>
+    <color name="strakalari_widget_pause_bg">@color/strakalari_widget_light_pause_bg</color>
+    <color name="strakalari_widget_pause_border">@color/strakalari_widget_light_pause_border</color>
 
     <color name="strakalari_widget_text">#111827</color>
     <color name="strakalari_widget_nav_text">#4B5565</color>
@@ -19,7 +19,7 @@
     <color name="strakalari_widget_focus_text">#2559D9</color>
     <color name="strakalari_widget_change_text">#2559D9</color>
 
-    <color name="strakalari_widget_accent">#2559D9</color>
+    <color name="strakalari_widget_accent">@color/strakalari_widget_light_accent</color>
     <color name="strakalari_widget_bar_absent">#C82841</color>
     <color name="strakalari_widget_bar_excused">#16794B</color>
     <color name="strakalari_widget_bar_late">#D97012</color>
@@ -29,4 +29,24 @@
     <color name="strakalari_widget_badge_absent">#C82841</color>
     <color name="strakalari_widget_badge_excused">#16794B</color>
     <color name="strakalari_widget_badge_late">#AD4A0A</color>
+
+    <!-- Both palettes' background shades under fixed names, for the
+         widgets drawn in the app's theme rather than the phone's
+         (drawable/widget_*_light.xml, widget_*_dark.xml). -->
+    <color name="strakalari_widget_light_bg">#FFFFFF</color>
+    <color name="strakalari_widget_light_border">#D8E0EC</color>
+    <color name="strakalari_widget_light_item_bg">#F1F4F9</color>
+    <color name="strakalari_widget_light_focus_bg">#E6EDFB</color>
+    <color name="strakalari_widget_light_nav_bg">#E7ECF4</color>
+    <color name="strakalari_widget_light_pause_bg">#F8FAFC</color>
+    <color name="strakalari_widget_light_pause_border">#DFE5EE</color>
+    <color name="strakalari_widget_light_accent">#2559D9</color>
+    <color name="strakalari_widget_dark_bg">#13161F</color>
+    <color name="strakalari_widget_dark_border">#262C3C</color>
+    <color name="strakalari_widget_dark_item_bg">#1C202E</color>
+    <color name="strakalari_widget_dark_focus_bg">#20283E</color>
+    <color name="strakalari_widget_dark_nav_bg">#1F2536</color>
+    <color name="strakalari_widget_dark_pause_bg">#161A25</color>
+    <color name="strakalari_widget_dark_pause_border">#2A3144</color>
+    <color name="strakalari_widget_dark_accent">#4C8DFF</color>
 </resources>

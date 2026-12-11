@@ -319,7 +319,9 @@ void main() {
     });
 
     test('onlyRelevantSavesReachThePhone', () {
-      expect(core.phoneConfigKeys.contains('theme'), isFalse);
+      expect(core.phoneConfigKeys.contains('minimize_to_tray'), isFalse);
+      // The widgets follow the app's theme.
+      expect(core.phoneConfigKeys.contains('theme'), isTrue);
       expect(core.phoneConfigKeys.contains('wakeup_enabled'), isTrue);
       expect(core.phoneConfigKeys.contains('wakeup_minutes_before'), isTrue);
       expect(core.phoneConfigKeys.contains('wakeup_skip_dates'), isTrue);
@@ -327,7 +329,7 @@ void main() {
       final s = AppState();
       var notified = 0;
       s.configListeners.add(() => notified++);
-      expect(s.save({'theme': 'light'}), isTrue);
+      expect(s.save({'minimize_to_tray': true}), isTrue);
       expect(notified, 1);
     });
 

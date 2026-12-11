@@ -159,6 +159,12 @@ public class LunchesWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.lunches_widget_subtitle, subtitle);
         views.setTextViewText(R.id.lunches_widget_empty, empty);
 
+        WidgetColors colors = new WidgetColors(context, payload);
+        colors.cardBackground(views, R.id.lunches_widget_root);
+        colors.text(views, R.id.lunches_widget_title, R.color.strakalari_widget_text);
+        colors.text(views, R.id.lunches_widget_subtitle, R.color.strakalari_widget_muted);
+        colors.text(views, R.id.lunches_widget_empty, R.color.strakalari_widget_muted);
+
         PendingIntent openLunches = Notifications.openApp(context, "lunches");
         if (openLunches != null) {
             views.setOnClickPendingIntent(R.id.lunches_widget_header, openLunches);
@@ -169,7 +175,7 @@ public class LunchesWidgetProvider extends AppWidgetProvider {
         if (Build.VERSION.SDK_INT >= 31) {
             views.setRemoteAdapter(
                     R.id.lunches_widget_list,
-                    LunchesWidgetService.items(context, payload, visible));
+                    LunchesWidgetService.items(context, colors, payload, visible));
         } else {
             Intent svc = new Intent(context, LunchesWidgetService.class);
             svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);

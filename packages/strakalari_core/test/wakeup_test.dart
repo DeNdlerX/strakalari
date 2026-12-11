@@ -616,6 +616,17 @@ void main() {
         'No lessons',
       );
     });
+
+    test('widgetsFollowTheAppTheme', () {
+      expect(buildWidgetPayload({}, config: {})['dark'], isTrue);
+      expect(buildWidgetPayload({}, config: {'theme': 'dark'})['dark'], isTrue);
+      expect(buildWidgetPayload({}, config: {'theme': 'light'})['dark'], isFalse);
+      expect(buildLunchesWidgetPayload(null, null, config: {})['dark'], isTrue);
+      expect(
+        buildLunchesWidgetPayload(null, null, config: {'theme': 'light'})['dark'],
+        isFalse,
+      );
+    });
   });
 
   group('syncAndroid', () {

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Home-screen widgets on a dark system theme (values/: light). -->
-    <color name="strakalari_widget_bg">#13161F</color>
-    <color name="strakalari_widget_border">#262C3C</color>
-    <color name="strakalari_widget_item_bg">#1C202E</color>
-    <color name="strakalari_widget_focus_bg">#20283E</color>
-    <color name="strakalari_widget_nav_bg">#1F2536</color>
-    <color name="strakalari_widget_pause_bg">#161A25</color>
-    <color name="strakalari_widget_pause_border">#2A3144</color>
+    <color name="strakalari_widget_bg">@color/strakalari_widget_dark_bg</color>
+    <color name="strakalari_widget_border">@color/strakalari_widget_dark_border</color>
+    <color name="strakalari_widget_item_bg">@color/strakalari_widget_dark_item_bg</color>
+    <color name="strakalari_widget_focus_bg">@color/strakalari_widget_dark_focus_bg</color>
+    <color name="strakalari_widget_nav_bg">@color/strakalari_widget_dark_nav_bg</color>
+    <color name="strakalari_widget_pause_bg">@color/strakalari_widget_dark_pause_bg</color>
+    <color name="strakalari_widget_pause_border">@color/strakalari_widget_dark_pause_border</color>
 
     <color name="strakalari_widget_text">#F0F4FC</color>
     <color name="strakalari_widget_nav_text">#C8D0E0</color>
@@ -18,7 +18,7 @@
     <color name="strakalari_widget_focus_text">#5B9BFF</color>
     <color name="strakalari_widget_change_text">#7AB0FF</color>
 
-    <color name="strakalari_widget_accent">#4C8DFF</color>
+    <color name="strakalari_widget_accent">@color/strakalari_widget_dark_accent</color>
     <color name="strakalari_widget_bar_absent">#F05454</color>
     <color name="strakalari_widget_bar_excused">#34C759</color>
     <color name="strakalari_widget_bar_late">#FF9F0A</color>
