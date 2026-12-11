@@ -470,6 +470,20 @@ void main() {
           {'path': '/Komens/SetMessageConfirmedAsync', 'idmsg': '7'});
     });
 
+    test('confirmWithoutTrueReadsTheMessageBack', () async {
+      for (final confirmed in [false, true]) {
+        final bak = client({
+          'POST /Komens/SetMessageConfirmedAsync': recordJson(null),
+          'POST /Komens/GetMessageDataAsync': {
+            'success': true,
+            'error': null,
+            'data': detailData('7', canConfirm: true, confirmed: confirmed),
+          },
+        });
+        expect(await bak.confirmKomens('7'), confirmed);
+      }
+    });
+
     test('attachmentDownloads', () async {
       final bak = client({
         'GET /next/getFile.aspx': (FakeRequest req) => HttpResponseData(

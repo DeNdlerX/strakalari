@@ -35,7 +35,7 @@ const Map<String, String> _mobileCs = {
   'auto_confirm_lunch':
       'Strakaláři budou při každé obnově automaticky objednávat a odhlašovat obědy ve Stravě bez ptaní.',
   'auto_confirm_unorder_all':
-      'Strakaláři budou při každé obnově automaticky odhlašovat všechny nadcházející objednané obědy ve Stravě bez ptaní, dokud si oběd nevyberete ručně.',
+      'Strakaláři budou při každé obnově automaticky odhlašovat všechny nadcházející objednané obědy ve Stravě bez ptaní, dokud si oběd nevyberete ve Strakalářích.',
   'auto_confirm_pause_hint':
       'Vše kdykoli zastavíte přepínačem Pozastavit automatizaci v Aktivitě nebo Nastavení.',
   'session_busy':
@@ -53,7 +53,7 @@ const Map<String, String> _mobileEn = {
   'auto_confirm_lunch':
       'Strakaláři will automatically order and cancel lunches on Strava on every refresh without asking.',
   'auto_confirm_unorder_all':
-      'Strakaláři will automatically cancel every upcoming ordered lunch on Strava on every refresh without asking, unless you pick a meal manually.',
+      'Strakaláři will automatically cancel every upcoming ordered lunch on Strava on every refresh without asking, unless you pick a meal in Strakaláři.',
   'auto_confirm_pause_hint':
       'You can stop everything at any time with Pause automation in Activity or Settings.',
   'session_busy': 'Another refresh or submit is running. Try again shortly.',

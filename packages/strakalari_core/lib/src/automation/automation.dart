@@ -1899,11 +1899,51 @@ class Strakalari implements RefreshApp {
         events = const [];
       }
     }
+    final notBefore = semesterExcuseWindowStart(
+        _todayDate(), bakalariClient?.sentExcusesFrom);
+    final eventKeys = notCountedLessonKeys(timetableData, events);
+    _logNotCountedAbsences(eventKeys, ignored, notBefore);
     return generateExcuses(Map<String, Object?>.of(timetableData),
         delayDays: excuseDelayDays,
-        ignored: [...ignored, ...notCountedLessonKeys(timetableData, events)],
-        notBefore: semesterExcuseWindowStart(
-            _todayDate(), bakalariClient?.sentExcusesFrom));
+        ignored: [...ignored, ...eventKeys],
+        notBefore: notBefore);
+  }
+
+  /// Logs the event lessons ([eventKeys]) that are still plain absences
+  /// the excuse window would send: auto mode leaves them to the user, who
+  /// knows whether the student went (fail loudly, never silently).
+  void _logNotCountedAbsences(
+      List<String> eventKeys, List<Object?> ignored, DateTime? notBefore) {
+    if (eventKeys.isEmpty) return;
+    final keys = eventKeys.toSet();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final onlyEvents = <String, Object?>{};
+    for (final MapEntry(key: day, value: lessons) in timetableData.entries) {
+      if (lessons is! List) continue;
+      final DateTime date;
+      try {
+        date = parseDate(day);
+      } on Object {
+        continue;
+      }
+      final iso = '${date.year}-${two(date.month)}-${two(date.day)}';
+      final kept = <Object?>[];
+      for (final lesson in lessons) {
+        if (lesson is! Map) continue;
+        // Same period derivation as [notCountedLessonKeys].
+        final period = int.tryParse('${lesson['period'] ?? ''}'.trim()) ??
+            extractLessonNum(lesson['time']);
+        if (period != null && keys.contains('$iso|$period')) kept.add(lesson);
+      }
+      if (kept.isNotEmpty) onlyEvents[day] = kept;
+    }
+    if (onlyEvents.isEmpty) return;
+    final held = generateExcuses(onlyEvents,
+        delayDays: excuseDelayDays, ignored: ignored, notBefore: notBefore);
+    if (held.isEmpty) return;
+    final days = {for (final e in held) '${e['starting_day']}'}.join(', ');
+    writeLog('Not auto-excusing lessons on a school event without the '
+        'class ($days): excuse them yourself if the student did not go.');
   }
 
   /// Sends every pending excuse (`auto` mode). Returns the number sent.

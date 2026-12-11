@@ -87,6 +87,19 @@ bool isSafeDesktopAttachment(String fileName) {
   return safeDesktopAttachmentExtensions.contains(ext);
 }
 
+/// Windows only: tags the file at [path] as downloaded from the internet
+/// (the `Zone.Identifier` NTFS stream a browser writes), so Office opens
+/// it in Protected View and blocks its macros. Best effort: a volume
+/// without streams (FAT, network shares) just keeps the file untagged.
+Future<void> markFromInternet(String path) async {
+  try {
+    await File('$path:Zone.Identifier')
+        .writeAsString('[ZoneTransfer]\r\nZoneId=3\r\n', flush: true);
+  } catch (_) {
+    // Opening still works; only the internet tag is missing.
+  }
+}
+
 /// Best-effort cleanup of old Komens attachment temp folders (> 24 h).
 Future<void> _pruneOldAttachments(Directory root) async {
   try {
@@ -171,6 +184,7 @@ class LiveKomensSource implements KomensSource {
       throw StateError('Refused attachment path outside temp directory');
     }
     await saved.writeAsBytes(bytes, flush: true);
+    if (Platform.isWindows) await markFromInternet(saved.path);
     if (Platform.isAndroid || Platform.isIOS) {
       await SharePlus.instance.share(ShareParams(files: [XFile(saved.path)]));
       return true;

@@ -1,5 +1,7 @@
 // Komens screen: the lists, opening a post or message, confirming, the
 // phone's Back and failures. All names and texts are made up.
+import 'dart:io';
+
 import 'package:app/controllers/app_state.dart';
 import 'package:app/features/common/app_tokens.dart';
 import 'package:app/features/komens/komens_controller.dart';
@@ -298,6 +300,17 @@ void main() {
     expect(isSafeDesktopAttachment('install.sh'), isFalse);
     expect(isSafeDesktopAttachment('noext'), isFalse);
   });
+
+  test('markFromInternet tags a saved attachment as downloaded', () async {
+    final dir = Directory.systemTemp.createTempSync('komens_motw_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}${Platform.pathSeparator}rozvrh.doc')
+      ..writeAsBytesSync([1, 2, 3]);
+    await markFromInternet(file.path);
+    expect(File('${file.path}:Zone.Identifier').readAsStringSync(),
+        contains('ZoneId=3'));
+    expect(file.readAsBytesSync(), [1, 2, 3]);
+  }, skip: Platform.isWindows ? false : 'NTFS streams are Windows-only');
 
   testWidgets('empty noticeboard shows reload error and detail error has retry',
       (tester) async {

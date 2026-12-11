@@ -185,28 +185,30 @@ void main() {
     testWidgets('showsDaysAndExpandsAnEvent', (t) async {
       final src = FakeSource();
       final c = EventsController(src);
+      // The whole test runs on the fixed clock: every rebuild reads today.
       await withClock(Clock.fixed(now), () async {
         await c.ensureLoaded();
         await t.pumpWidget(MaterialApp(
             home: Scaffold(
                 body: EventsView(controller: c, tokens: AppTokens.dark()))));
+        expect(find.text('Dnes · St 9. 12.'), findsOneWidget);
+        expect(find.text('St 23. 12.'), findsOneWidget);
+        expect(find.text('Prázdniny'), findsOneWidget);
+        expect(find.text('8. 12. – 10. 12.'), findsOneWidget);
+        expect(find.textContaining('Hraje se'), findsNothing);
+
+        await t.tap(find.text('Turnaj'));
+        await t.pump();
+        expect(find.textContaining('Hraje se v hale.'), findsOneWidget);
+        expect(find.textContaining('Místnost: TV - (S01)'), findsOneWidget);
+        expect(
+            find.textContaining('Žáci: Ukázková Eva (8.1), Vzorový Jan (8.1)'),
+            findsOneWidget);
+
+        await t.tap(find.text('Turnaj'));
+        await t.pump();
+        expect(find.textContaining('Hraje se'), findsNothing);
       });
-      expect(find.text('Dnes · St 9. 12.'), findsOneWidget);
-      expect(find.text('St 23. 12.'), findsOneWidget);
-      expect(find.text('Prázdniny'), findsOneWidget);
-      expect(find.text('8. 12. – 10. 12.'), findsOneWidget);
-      expect(find.textContaining('Hraje se'), findsNothing);
-
-      await t.tap(find.text('Turnaj'));
-      await t.pump();
-      expect(find.textContaining('Hraje se v hale.'), findsOneWidget);
-      expect(find.textContaining('Místnost: TV - (S01)'), findsOneWidget);
-      expect(find.textContaining('Žáci: Ukázková Eva (8.1), Vzorový Jan (8.1)'),
-          findsOneWidget);
-
-      await t.tap(find.text('Turnaj'));
-      await t.pump();
-      expect(find.textContaining('Hraje se'), findsNothing);
     });
 
     testWidgets('sameNamedEventsAreSeparateRows', (t) async {
@@ -224,13 +226,13 @@ void main() {
         await t.pumpWidget(MaterialApp(
             home: Scaffold(
                 body: EventsView(controller: c, tokens: AppTokens.dark()))));
+        expect(t.takeException(), isNull);
+        expect(find.text('Turnaj'), findsNWidgets(2));
+        await t.tap(find.text('Turnaj').last);
+        await t.pump();
+        expect(find.textContaining('Skupina 448'), findsOneWidget);
+        expect(find.textContaining('Skupina 447'), findsNothing);
       });
-      expect(t.takeException(), isNull);
-      expect(find.text('Turnaj'), findsNWidgets(2));
-      await t.tap(find.text('Turnaj').last);
-      await t.pump();
-      expect(find.textContaining('Skupina 448'), findsOneWidget);
-      expect(find.textContaining('Skupina 447'), findsNothing);
     });
 
     testWidgets('failureOffersRetry', (t) async {

@@ -27,6 +27,8 @@ import 'package:strakalari_core/src/automation/automation.dart';
 import 'package:strakalari_core/src/automation/excuse_history.dart';
 import 'package:strakalari_core/src/automation/refresh.dart';
 import 'package:strakalari_core/src/bakalari/client.dart';
+import 'package:strakalari_core/src/bakalari/events.dart'
+    show SchoolEvent, SchoolEventKind;
 import 'package:strakalari_core/src/bakalari/http_session.dart';
 import 'package:strakalari_core/src/models.dart';
 import 'package:strakalari_core/src/platform/packaging.dart';
@@ -211,7 +213,7 @@ Strakalari realApp(Directory tmp,
 /// `timetableData` plus a failing `_send_excuse` tripwire in Python).
 class _PendingApp extends Strakalari {
   _PendingApp(this.raw,
-      {required super.configFile, super.configData})
+      {required super.configFile, super.configData, super.onLog, super.dataDir})
       : super();
 
   final Map<String, Object?> raw;
@@ -844,6 +846,58 @@ void main() {
           });
       app.bakalariClient = FakeBak();
       expect(await app.excusePending(), 0);
+    });
+
+    group('notCountedEventLessons', () {
+      // Lesson 2 of yesterday is taken by an event without the class.
+      (List<Map<String, Object?>>, List<String>) pendingWith(
+              String absType, String absText) =>
+          withClock(Clock.fixed(DateTime(2026, 11, 20, 10)), () {
+        final day = DateTime(2026, 11, 19);
+        saveDataCache({
+          'school_events': [
+            SchoolEvent(
+              id: '448',
+              kind: SchoolEventKind.event,
+              name: 'Turnaj',
+              start: day,
+              end: day,
+              fromLesson: '2',
+              toLesson: '2',
+            ).toCache(),
+          ],
+        }, dataDir: tmp.path);
+        final logs = <String>[];
+        final app = _PendingApp({
+          dmy(day): [
+            absent('1 (8:00-8:45)'),
+            absentLesson(
+                time: '2 (8:55-9:40)', absType: absType, absText: absText),
+          ],
+        },
+            configFile: '${tmp.path}/config.json',
+            configData: {'excuse_mode': 'auto', 'excuse_delay_days': 0},
+            onLog: logs.add,
+            dataDir: tmp.path);
+        return (app.pendingExcuses(), logs);
+      });
+
+      test('stillAbsentIsLoggedNotSent', () {
+        final (pending, logs) = pendingWith('Absent', 'Absence');
+        expect(
+            pending
+                .map((e) => (e['starting_lesson'], e['ending_lesson']))
+                .toList(),
+            [(1, 1)]);
+        expect(logs.where((m) => m.contains('Not auto-excusing')), hasLength(1));
+      });
+
+      test('bookedByTheSchoolIsNotLogged', () {
+        final (pending, logs) =
+            pendingWith('NotCounted', 'Nezapočtená absence');
+        expect(pending, hasLength(1));
+        expect(logs.where((m) => m.contains('Not auto-excusing')), isEmpty);
+      });
     });
 
     test('garbageKeysAreIgnoredSafely', () {

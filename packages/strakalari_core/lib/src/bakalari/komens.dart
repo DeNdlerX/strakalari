@@ -576,13 +576,15 @@ mixin KomensMixin on BakalariClientBase {
   }
 
   /// Confirms a received message ("Potvrdit přečtení"). True when the
-  /// server accepted it.
+  /// server accepted it: a reply other than `true` proves nothing, so the
+  /// message is read back and its own confirmed flag decides.
   Future<bool> confirmKomens(String id) async {
     raiseIfCancelledNow();
     final data = await bakalariSession().json(
         'POST', '/Komens/SetMessageConfirmedAsync',
         jsonBody: {'idmsg': id});
-    return data != false;
+    if (data == true) return true;
+    return (await fetchKomensMessage(id)).confirmed;
   }
 
   /// The bytes of one attachment (`/next/getFile.aspx`).
